@@ -27,12 +27,14 @@ Use this workflow for local development and verification in `ontario-rare-birds-
 4. Trigger the scheduled `CA-ON` ingestion cron locally:
 
    ```bash
-   curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"
+   curl "http://localhost:8787/cdn-cgi/local/scheduled"
    ```
+   *(Note: With Static Assets enabled in Wrangler 4.170+, `/__scheduled` returns `404`; Local Explorer is also available at `http://localhost:8787/cdn-cgi/local/explorer`.)*
 
 5. Check edge endpoints:
    - `GET http://localhost:8787/api/health`
    - `GET http://localhost:8787/api/board`
+6. When stopping a background `pywrangler dev` session outside the host task manager, verify no `node`/`workerd` child processes remain bound to `:8787` (`lsof -iTCP:8787 -sTCP:LISTEN`), as `pkill -P` on the outer `uv` process leaves grandchildren running.
 
 ## D1 Migrations
 
@@ -46,8 +48,9 @@ Use this workflow for local development and verification in `ontario-rare-birds-
 ## Adding Dependencies Safely
 
 - Prefer Python stdlib or Workers Web APIs (`js.fetch` / `workers`) over new dependencies.
-- Keep `workers-runtime-sdk` and `workers-py` in `[dependency-groups].dev` only.
+- Keep `workers-runtime-sdk`, `workers-py`, and `uv>=0.13.4` in `[dependency-groups].dev` only (`pywrangler` requires `uv >= 0.13.4`, which `.venv/bin/uv` provides even when host `uv` is older).
 - Any runtime dependency added to `[project].dependencies` must be pure-Python (`py3-none-any`) or a Pyodide-supported wheel.
+- After changing dependencies in `pyproject.toml`, run `uv run pywrangler sync` to regenerate `pylock.toml` (committed). Keep generated `.venv-workers/` and `python_modules/` gitignored and excluded in `[tool.ruff]`, `[tool.pyright]`, and `[tool.deptry]`.
 - Keep domain logic under `src/twitch_desk/` free of `workers`/`js`/`pyodide` imports so `uv run pytest` runs natively in CPython 3.14.
 
 ## `workers-runtime-sdk` & D1 Pitfalls

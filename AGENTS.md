@@ -19,8 +19,9 @@ Run these yourself; don't ask the user to.
 | Type check | `uv run pyright` |
 | Dead code | `uv run vulture && uv run deptry .` |
 | Migrate D1 (local) | `npx --yes wrangler d1 migrations apply DB --local -y` |
+| Sync Worker deps | `uv run pywrangler sync` |
 | Run locally | `uv run pywrangler dev` |
-| Trigger cron locally | `curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"` |
+| Trigger cron locally | `curl "http://localhost:8787/cdn-cgi/local/scheduled"` |
 
 ## Layout
 
@@ -43,10 +44,11 @@ Run these yourself; don't ask the user to.
 - Keep agent customizations compatible across all three supported harnesses: Antigravity (`.agents/`), OpenAI Codex (`.codex/`), and Claude Code (`.claude/`, `CLAUDE.md`).
 - Zero LLM calls on visitor requests: OpenAI calls run only inside `scheduled` ingestion when a new alert appears or `refind_probability` moves past threshold, using strict JSON Schema validation, timeouts, and fallback copy.
 - Frontend reads hit pre-computed KV (`BOARD_KV`) snapshots; D1 (`DB`) stores normalized state, probability history, and cached briefings.
+- Keep `ONTARIO_REGIONS` (`src/twitch_desk/config.py`) and `REGION_BOUNDS` (`src/twitch_desk/regions.py`) as the single source of truth for the 9 Ontario birding corridors across ingestion, UI filters, and map bounds; verify eBird `CA-ON-*` codes against Statoids HASC (`CA-ON-PL` = Peel vs `CA-ON-PE` = Prince Edward; `CA-ON-DR` = Durham vs `CA-ON-DF` = Dufferin).
 
 ## Gotchas
 
 - Cloudflare Python Workers execute `src/entry.py` with `src/` on `sys.path` in Pyodide (Python 3.14). Always import local packages as `from twitch_desk... import ...`, never `from src.twitch_desk...`.
-- `workers`, `js`, and `pyodide` are injected by the Cloudflare runtime in production; keep `workers-runtime-sdk` and `workers-py` in `[dependency-groups].dev` only—never in `[project].dependencies`.
+- `workers`, `js`, and `pyodide` are injected by the Cloudflare runtime in production; keep `workers-runtime-sdk`, `workers-py`, and `uv>=0.13.4` (so `.venv/bin/uv` satisfies `pywrangler`) in `[dependency-groups].dev` only—never in `[project].dependencies`.
 - Keep deterministic scoring, state-change diffs, and schema validation pure-Python inside `src/twitch_desk/` (free of `js`/`workers` bindings) so `pytest` runs natively in CPython.
 - `.agents/hooks/format.sh` runs `ruff check --fix` after every file edit and immediately strips unused imports (`F401`); when adding a new import and its usage across non-adjacent edits, add the usage first (or in a single edit) before adding the top-level import.

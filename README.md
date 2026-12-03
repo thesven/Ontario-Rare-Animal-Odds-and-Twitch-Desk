@@ -40,7 +40,7 @@ See [docs/PRD.md](docs/PRD.md) for the full product specification, [docs/STORIES
 5. Trigger the local cron handler:
 
    ```bash
-   curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"
+   curl "http://localhost:8787/cdn-cgi/local/scheduled"
    ```
 
 ## Verification
