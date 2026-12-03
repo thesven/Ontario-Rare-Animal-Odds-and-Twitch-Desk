@@ -18,7 +18,7 @@ Run these yourself; don't ask the user to.
 | Lint + format | `uv run ruff check --fix . && uv run ruff format .` |
 | Type check | `uv run pyright` |
 | Dead code | `uv run vulture && uv run deptry .` |
-| Migrate D1 (local) | `npx wrangler d1 migrations apply DB --local` |
+| Migrate D1 (local) | `npx --yes wrangler d1 migrations apply DB --local -y` |
 | Run locally | `uv run pywrangler dev` |
 | Trigger cron locally | `curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"` |
 
@@ -34,12 +34,13 @@ Run these yourself; don't ask the user to.
 
 ## Rules
 
-- Verify by running: a change is done when `uv run pytest`, `uv run ruff check .`, and `uv run pyright` pass, not when the code looks right.
+- Verify by running: a change is done when `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run vulture`, and `uv run deptry .` all pass, not when the code looks right.
 - Add or update a test with every behaviour change. Fix flaky tests; never retry them until green.
 - Don't add a dependency for what Python stdlib or Workers Web APIs can do; runtime packages must be pure-Python or Pyodide-supported wheels. Ask before adding one.
 - Comments describe what the code does and why, never edit history ("added", "fixed", ticket numbers).
 - Never read or print secrets (`.env`, `.dev.vars`, keys). Use `.dev.vars.example` for variable names.
 - Never force-push, rewrite shared history, or commit to `main` directly (use feature branches).
+- Keep agent customizations compatible across all three supported harnesses: Antigravity (`.agents/`), OpenAI Codex (`.codex/`), and Claude Code (`.claude/`, `CLAUDE.md`).
 - Zero LLM calls on visitor requests: OpenAI calls run only inside `scheduled` ingestion when a new alert appears or `refind_probability` moves past threshold, using strict JSON Schema validation, timeouts, and fallback copy.
 - Frontend reads hit pre-computed KV (`BOARD_KV`) snapshots; D1 (`DB`) stores normalized state, probability history, and cached briefings.
 
@@ -48,3 +49,4 @@ Run these yourself; don't ask the user to.
 - Cloudflare Python Workers execute `src/entry.py` with `src/` on `sys.path` in Pyodide (Python 3.14). Always import local packages as `from twitch_desk... import ...`, never `from src.twitch_desk...`.
 - `workers`, `js`, and `pyodide` are injected by the Cloudflare runtime in production; keep `workers-runtime-sdk` and `workers-py` in `[dependency-groups].dev` only—never in `[project].dependencies`.
 - Keep deterministic scoring, state-change diffs, and schema validation pure-Python inside `src/twitch_desk/` (free of `js`/`workers` bindings) so `pytest` runs natively in CPython.
+- `.agents/hooks/format.sh` runs `ruff check --fix` after every file edit and immediately strips unused imports (`F401`); when adding a new import and its usage across non-adjacent edits, add the usage first (or in a single edit) before adding the top-level import.

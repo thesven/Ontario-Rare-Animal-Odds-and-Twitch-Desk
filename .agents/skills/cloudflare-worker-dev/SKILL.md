@@ -15,7 +15,7 @@ Use this workflow for local development and verification in `ontario-rare-birds-
 2. Apply local D1 migrations before starting the Worker:
 
    ```bash
-   npx wrangler d1 migrations apply DB --local
+   npx --yes wrangler d1 migrations apply DB --local -y
    ```
 
 3. Start the local Worker runtime (`workerd` + Pyodide):
@@ -37,10 +37,10 @@ Use this workflow for local development and verification in `ontario-rare-birds-
 ## D1 Migrations
 
 - Place incremental SQL migrations in `migrations/` (`0002_<name>.sql`, etc.).
-- Test locally with `npx wrangler d1 migrations apply DB --local` and inspect tables with:
+- Test locally with `npx --yes wrangler d1 migrations apply DB --local -y` and inspect tables with:
 
   ```bash
-  npx wrangler d1 execute DB --local --command "SELECT name FROM sqlite_master WHERE type='table';"
+  npx --yes wrangler d1 execute DB --local --command "SELECT name FROM sqlite_master WHERE type='table';"
   ```
 
 ## Adding Dependencies Safely
@@ -49,3 +49,10 @@ Use this workflow for local development and verification in `ontario-rare-birds-
 - Keep `workers-runtime-sdk` and `workers-py` in `[dependency-groups].dev` only.
 - Any runtime dependency added to `[project].dependencies` must be pure-Python (`py3-none-any`) or a Pyodide-supported wheel.
 - Keep domain logic under `src/twitch_desk/` free of `workers`/`js`/`pyodide` imports so `uv run pytest` runs natively in CPython 3.14.
+
+## `workers-runtime-sdk` & D1 Pitfalls
+
+- `workers.Response.json` is an async instance method (`await resp.json()`), not a factory classmethod — build JSON responses with `Response(json.dumps(payload), headers={"content-type": "application/json; charset=utf-8"})`.
+- Inside `Default(WorkerEntrypoint)`, always read bindings from `self.env` (`self.env.DB`, `self.env.BOARD_KV`) rather than the raw `env` parameter in `scheduled(self, controller, env, ctx)`, because `WorkerEntrypoint` wraps `self.env` for Python/JS marshaling.
+- D1/SQLite `ALTER TABLE` supports only one `ADD COLUMN` per statement, and any `NOT NULL` column added via `ALTER TABLE` must declare a constant `DEFAULT`.
+- When testing pure-Python import isolation in `src/twitch_desk/`, inspect AST import nodes (`ast.parse`) rather than substring matching (`"import js"` false-positives on `import json`).
