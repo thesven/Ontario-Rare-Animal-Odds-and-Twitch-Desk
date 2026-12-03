@@ -31,7 +31,7 @@ From an engineering standpoint, this project serves as a practical build ahead o
 ### In Scope (V1)
 
 - **Ontario-Wide Live Odds Board:** Ranked and filterable cards showing species common/scientific name, hotspot name, Ontario sub-region/county, last-seen timestamp, confirmation count, calculated Refind Probability, implied odds display, and recent trend direction.
-- **Interactive Ontario Map:** Visual map of Ontario displaying sighting clusters/pins color-coded by rarity/alert tier, synchronized with board selection and regional filters (e.g., Greater Toronto Area / York Region, Southwestern Ontario, Algonquin / Muskoka, Eastern Ontario, Northern Ontario).
+- **Interactive Ontario Map:** Visual map of Ontario displaying sighting clusters/pins color-coded by rarity/alert tier, synchronized with board selection and regional filters (e.g., Greater Toronto Area / York Region, Hamilton & Niagara, Southwestern Ontario, Bruce-Grey & Huron-Waterloo, Algonquin / Muskoka, Kingston & Lake Ontario East, Ottawa Valley & Eastern Ontario, Northeastern Ontario, Northwestern Ontario).
 - **Event-Gated AI "Desk Analyst" Briefings:** Structured JSON field briefings generated via the OpenAI API only when a new alert appears or a sighting's probability shifts meaningfully, cached in D1 and baked into KV snapshots.
 - **Single-Page Web Frontend:** Clean, responsive, high-contrast web UI (dark-mode trading/telemetry aesthetic or crisp modern field dashboard) hosted on Cloudflare.
 

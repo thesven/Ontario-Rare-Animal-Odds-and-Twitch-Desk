@@ -10,19 +10,27 @@ RegionBounds = tuple[float, float, float, float]
 
 ONTARIO_BOUNDS: RegionBounds = (41.67, -95.16, 56.86, -74.32)
 
-REGION_BOUNDS: dict[str, RegionBounds] = {
-    "Greater Toronto Area / York Region": (43.30, -80.16, 44.52, -78.39),
-    "Southwestern Ontario": (41.67, -83.15, 45.30, -78.90),
-    "Algonquin / Muskoka": (44.10, -80.60, 46.45, -77.30),
-    "Eastern Ontario": (43.75, -78.95, 46.35, -74.32),
-    "Northern Ontario": (45.55, -95.16, 56.86, -79.00),
-}
-
 _GTA_YORK = "Greater Toronto Area / York Region"
+_HAMILTON_NIAGARA = "Hamilton & Niagara"
 _SOUTHWESTERN = "Southwestern Ontario"
+_BRUCE_GREY_HURON_WATERLOO = "Bruce-Grey & Huron-Waterloo"
 _ALGONQUIN_MUSKOKA = "Algonquin / Muskoka"
-_EASTERN = "Eastern Ontario"
-_NORTHERN = "Northern Ontario"
+_KINGSTON_LAKE_ONTARIO_EAST = "Kingston & Lake Ontario East"
+_OTTAWA_VALLEY_EASTERN = "Ottawa Valley & Eastern Ontario"
+_NORTHEASTERN = "Northeastern Ontario"
+_NORTHWESTERN = "Northwestern Ontario"
+
+REGION_BOUNDS: dict[str, RegionBounds] = {
+    _GTA_YORK: (43.30, -80.16, 44.52, -78.39),
+    _HAMILTON_NIAGARA: (42.78, -80.62, 43.48, -78.88),
+    _SOUTHWESTERN: (41.67, -83.15, 43.40, -80.00),
+    _BRUCE_GREY_HURON_WATERLOO: (43.25, -81.85, 45.35, -79.90),
+    _ALGONQUIN_MUSKOKA: (44.10, -80.60, 46.45, -77.50),
+    _KINGSTON_LAKE_ONTARIO_EAST: (43.75, -78.65, 45.30, -76.20),
+    _OTTAWA_VALLEY_EASTERN: (44.35, -77.90, 46.30, -74.32),
+    _NORTHEASTERN: (45.50, -85.60, 56.86, -79.45),
+    _NORTHWESTERN: (48.00, -95.16, 56.86, -85.20),
+}
 
 _ADMIN_PREFIXES: tuple[str, ...] = (
     "regional municipality of ",
@@ -60,20 +68,20 @@ _DIVISION_SPECS: tuple[_DivisionSpec, ...] = (
     _DivisionSpec("Peel", _GTA_YORK, ("CA-ON-PL",)),
     _DivisionSpec("Durham", _GTA_YORK, ("CA-ON-DR",)),
     _DivisionSpec("Halton", _GTA_YORK, ("CA-ON-HT",)),
-    # Southwestern Ontario
+    # Hamilton & Niagara
     _DivisionSpec(
-        "Hamilton", _SOUTHWESTERN, ("CA-ON-HA", "CA-ON-HW", "CA-ON-HM"), ("hamilton wentworth",)
+        "Hamilton",
+        _HAMILTON_NIAGARA,
+        ("CA-ON-HA", "CA-ON-HW", "CA-ON-HM"),
+        ("hamilton wentworth",),
     ),
-    _DivisionSpec("Niagara", _SOUTHWESTERN, ("CA-ON-NI", "CA-ON-NG")),
-    _DivisionSpec("Haldimand", _SOUTHWESTERN, ("CA-ON-HD",)),
+    _DivisionSpec("Niagara", _HAMILTON_NIAGARA, ("CA-ON-NI", "CA-ON-NG")),
+    _DivisionSpec("Haldimand", _HAMILTON_NIAGARA, ("CA-ON-HD",)),
+    _DivisionSpec("Brant", _HAMILTON_NIAGARA, ("CA-ON-BN", "CA-ON-BR"), ("brantford",)),
+    # Southwestern Ontario
     _DivisionSpec("Norfolk", _SOUTHWESTERN, ("CA-ON-NF",)),
     _DivisionSpec("Haldimand-Norfolk", _SOUTHWESTERN, ("CA-ON-HN",), ("haldimand norfolk",)),
-    _DivisionSpec("Brant", _SOUTHWESTERN, ("CA-ON-BN", "CA-ON-BR"), ("brantford",)),
-    _DivisionSpec("Waterloo", _SOUTHWESTERN, ("CA-ON-WT",)),
-    _DivisionSpec("Wellington", _SOUTHWESTERN, ("CA-ON-WL",)),
-    _DivisionSpec("Dufferin", _SOUTHWESTERN, ("CA-ON-DF", "CA-ON-DU")),
     _DivisionSpec("Oxford", _SOUTHWESTERN, ("CA-ON-OX",)),
-    _DivisionSpec("Perth", _SOUTHWESTERN, ("CA-ON-PT",)),
     _DivisionSpec("Middlesex", _SOUTHWESTERN, ("CA-ON-MI",)),
     _DivisionSpec("Elgin", _SOUTHWESTERN, ("CA-ON-EL",)),
     _DivisionSpec(
@@ -81,9 +89,14 @@ _DIVISION_SPECS: tuple[_DivisionSpec, ...] = (
     ),
     _DivisionSpec("Essex", _SOUTHWESTERN, ("CA-ON-ES",)),
     _DivisionSpec("Lambton", _SOUTHWESTERN, ("CA-ON-LM",)),
-    _DivisionSpec("Huron", _SOUTHWESTERN, ("CA-ON-HU",)),
-    _DivisionSpec("Bruce", _SOUTHWESTERN, ("CA-ON-BC",)),
-    _DivisionSpec("Grey", _SOUTHWESTERN, ("CA-ON-GR",)),
+    # Bruce-Grey & Huron-Waterloo
+    _DivisionSpec("Bruce", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-BC",)),
+    _DivisionSpec("Grey", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-GR",)),
+    _DivisionSpec("Huron", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-HU",)),
+    _DivisionSpec("Perth", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-PT",)),
+    _DivisionSpec("Waterloo", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-WT",)),
+    _DivisionSpec("Wellington", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-WL",)),
+    _DivisionSpec("Dufferin", _BRUCE_GREY_HURON_WATERLOO, ("CA-ON-DF", "CA-ON-DU")),
     # Algonquin / Muskoka
     _DivisionSpec("Muskoka", _ALGONQUIN_MUSKOKA, ("CA-ON-MU",)),
     _DivisionSpec("Haliburton", _ALGONQUIN_MUSKOKA, ("CA-ON-HB", "CA-ON-HL")),
@@ -91,29 +104,31 @@ _DIVISION_SPECS: tuple[_DivisionSpec, ...] = (
     _DivisionSpec("Nipissing", _ALGONQUIN_MUSKOKA, ("CA-ON-NP",)),
     _DivisionSpec("Simcoe", _ALGONQUIN_MUSKOKA, ("CA-ON-SC",)),
     _DivisionSpec("Kawartha Lakes", _ALGONQUIN_MUSKOKA, ("CA-ON-VI", "CA-ON-KL"), ("victoria",)),
-    # Eastern Ontario
-    _DivisionSpec("Ottawa", _EASTERN, ("CA-ON-OT",)),
-    _DivisionSpec("Peterborough", _EASTERN, ("CA-ON-PB",)),
-    _DivisionSpec("Northumberland", _EASTERN, ("CA-ON-NU",)),
-    _DivisionSpec("Prince Edward", _EASTERN, ("CA-ON-PE",)),
-    _DivisionSpec("Hastings", _EASTERN, ("CA-ON-HS",)),
-    _DivisionSpec("Lennox and Addington", _EASTERN, ("CA-ON-LA",)),
-    _DivisionSpec("Frontenac", _EASTERN, ("CA-ON-FR",)),
-    _DivisionSpec("Leeds and Grenville", _EASTERN, ("CA-ON-LG",)),
-    _DivisionSpec("Lanark", _EASTERN, ("CA-ON-LN",)),
-    _DivisionSpec("Renfrew", _EASTERN, ("CA-ON-RN",)),
-    _DivisionSpec("Prescott and Russell", _EASTERN, ("CA-ON-PR",)),
-    _DivisionSpec("Stormont, Dundas and Glengarry", _EASTERN, ("CA-ON-SD",)),
-    # Northern Ontario
-    _DivisionSpec("Algoma", _NORTHERN, ("CA-ON-AL",)),
-    _DivisionSpec("Cochrane", _NORTHERN, ("CA-ON-CO",)),
-    _DivisionSpec("Kenora", _NORTHERN, ("CA-ON-KR", "CA-ON-KE")),
-    _DivisionSpec("Manitoulin", _NORTHERN, ("CA-ON-MA",)),
-    _DivisionSpec("Rainy River", _NORTHERN, ("CA-ON-RR",)),
-    _DivisionSpec("Sudbury", _NORTHERN, ("CA-ON-SU", "CA-ON-SB")),
-    _DivisionSpec("Greater Sudbury", _NORTHERN, ("CA-ON-GS",)),
-    _DivisionSpec("Thunder Bay", _NORTHERN, ("CA-ON-TB",)),
-    _DivisionSpec("Timiskaming", _NORTHERN, ("CA-ON-TI",)),
+    # Kingston & Lake Ontario East
+    _DivisionSpec("Peterborough", _KINGSTON_LAKE_ONTARIO_EAST, ("CA-ON-PB",)),
+    _DivisionSpec("Northumberland", _KINGSTON_LAKE_ONTARIO_EAST, ("CA-ON-NU",)),
+    _DivisionSpec("Prince Edward", _KINGSTON_LAKE_ONTARIO_EAST, ("CA-ON-PE",)),
+    _DivisionSpec("Hastings", _KINGSTON_LAKE_ONTARIO_EAST, ("CA-ON-HS",)),
+    _DivisionSpec("Lennox and Addington", _KINGSTON_LAKE_ONTARIO_EAST, ("CA-ON-LA",)),
+    _DivisionSpec("Frontenac", _KINGSTON_LAKE_ONTARIO_EAST, ("CA-ON-FR",)),
+    # Ottawa Valley & Eastern Ontario
+    _DivisionSpec("Ottawa", _OTTAWA_VALLEY_EASTERN, ("CA-ON-OT",)),
+    _DivisionSpec("Lanark", _OTTAWA_VALLEY_EASTERN, ("CA-ON-LN",)),
+    _DivisionSpec("Leeds and Grenville", _OTTAWA_VALLEY_EASTERN, ("CA-ON-LG",)),
+    _DivisionSpec("Renfrew", _OTTAWA_VALLEY_EASTERN, ("CA-ON-RN",)),
+    _DivisionSpec("Prescott and Russell", _OTTAWA_VALLEY_EASTERN, ("CA-ON-PR",)),
+    _DivisionSpec("Stormont, Dundas and Glengarry", _OTTAWA_VALLEY_EASTERN, ("CA-ON-SD",)),
+    # Northeastern Ontario
+    _DivisionSpec("Algoma", _NORTHEASTERN, ("CA-ON-AL",)),
+    _DivisionSpec("Cochrane", _NORTHEASTERN, ("CA-ON-CO",)),
+    _DivisionSpec("Manitoulin", _NORTHEASTERN, ("CA-ON-MA",)),
+    _DivisionSpec("Sudbury", _NORTHEASTERN, ("CA-ON-SU", "CA-ON-SB")),
+    _DivisionSpec("Greater Sudbury", _NORTHEASTERN, ("CA-ON-GS",)),
+    _DivisionSpec("Timiskaming", _NORTHEASTERN, ("CA-ON-TI",)),
+    # Northwestern Ontario
+    _DivisionSpec("Kenora", _NORTHWESTERN, ("CA-ON-KR", "CA-ON-KE")),
+    _DivisionSpec("Rainy River", _NORTHWESTERN, ("CA-ON-RR",)),
+    _DivisionSpec("Thunder Bay", _NORTHWESTERN, ("CA-ON-TB",)),
 )
 
 
@@ -173,14 +188,22 @@ def classify_region_by_coords(lat: float, lng: float) -> str:
     if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
         raise ValueError(f"Coordinates out of range, got lat={lat!r}, lng={lng!r}")
 
+    if lng <= -85.5:
+        return _NORTHWESTERN
     if lat >= 46.35 or lng <= -83.5 or (lat >= 45.55 and lng <= -80.55):
-        return _NORTHERN
+        return _NORTHEASTERN
     if 44.45 <= lat < 46.35 and -80.55 <= lng <= -77.55:
         return _ALGONQUIN_MUSKOKA
     if 43.32 <= lat < 44.45 and -80.02 <= lng <= -78.45:
         return _GTA_YORK
+    if lng >= -76.15 or (lat >= 44.85 and lng > -77.55):
+        return _OTTAWA_VALLEY_EASTERN
     if lng > -78.45:
-        return _EASTERN
+        return _KINGSTON_LAKE_ONTARIO_EAST
+    if 42.78 <= lat < 43.35 and lng >= -80.32:
+        return _HAMILTON_NIAGARA
+    if lat >= 43.35:
+        return _BRUCE_GREY_HURON_WATERLOO
     return _SOUTHWESTERN
 
 
@@ -191,7 +214,7 @@ def classify_ontario_region(
     lat: float | None = None,
     lng: float | None = None,
 ) -> str:
-    """Classify an Ontario observation into one of the five PRD sub-regions."""
+    """Classify an Ontario observation into one of the nine Ontario birding corridors."""
     if subnational2_name is not None:
         normalized_name = _normalize_division_name(subnational2_name)
         if normalized_name in _NAME_TO_REGION:

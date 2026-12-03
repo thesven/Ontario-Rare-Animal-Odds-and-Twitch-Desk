@@ -31,7 +31,7 @@ Before starting any story:
 | PRD Requirement / Risk Mitigation | Story Coverage |
 |---|---|
 | **Ontario-Wide Live Odds Board** (species, hotspot, sub-region/county, last-seen, confirmations, Refind Probability, implied odds, trend) | `Story 01`, `Story 02`, `Story 04`, `Story 07` |
-| **5 Ontario Sub-Regions** (`Greater Toronto Area / York Region`, `Southwestern Ontario`, `Algonquin / Muskoka`, `Eastern Ontario`, `Northern Ontario`) | `Story 01`, `Story 07`, `Story 08` |
+| **9 Ontario Sub-Regions** (`Greater Toronto Area / York Region`, `Hamilton & Niagara`, `Southwestern Ontario`, `Bruce-Grey & Huron-Waterloo`, `Algonquin / Muskoka`, `Kingston & Lake Ontario East`, `Ottawa Valley & Eastern Ontario`, `Northeastern Ontario`, `Northwestern Ontario`) | `Story 01`, `Story 07`, `Story 08` |
 | **Interactive Ontario Map** (clusters/pins color-coded by rarity/tier, synced with board & region filters) | `Story 08` |
 | **Event-Gated AI "Desk Analyst" Briefings** (OpenAI Structured JSON Outputs on new alert or probability shift, cached in D1 + KV) | `Story 04`, `Story 05`, `Story 06`, `Story 07` |
 | **Single-Page Dark Telemetry Web UI** (responsive desktop & mobile, high contrast, Cloudflare Static Assets) | `Story 07`, `Story 08` |
@@ -86,10 +86,14 @@ All backend persistence (`Story 01`, `Story 06`) and frontend rendering (`Story 
   "message": "14 active notable alerts across Ontario.",
   "regions": [
     "Greater Toronto Area / York Region",
+    "Hamilton & Niagara",
     "Southwestern Ontario",
+    "Bruce-Grey & Huron-Waterloo",
     "Algonquin / Muskoka",
-    "Eastern Ontario",
-    "Northern Ontario"
+    "Kingston & Lake Ontario East",
+    "Ottawa Valley & Eastern Ontario",
+    "Northeastern Ontario",
+    "Northwestern Ontario"
   ],
   "alerts": [
     {
@@ -153,7 +157,7 @@ All backend persistence (`Story 01`, `Story 06`) and frontend rendering (`Story 
 - **ID:** `STORY-01`
 - **Branch:** `feat/story-01-domain-contracts`
 - **Depends On:** None (builds on bootstrap `0dc3d06` / `909cc9a`)
-- **PRD Alignment:** Sections 3, 4, 5, 6 (5 Ontario sub-regions, normalized alert state, probability history, cached briefings)
+- **PRD Alignment:** Sections 3, 4, 5, 6 (Ontario sub-regions, normalized alert state, probability history, cached briefings)
 - **Applicable Skills:** `cloudflare-worker-dev`
 
 #### Objective & Context
@@ -172,8 +176,8 @@ Establish the strongly typed pure-Python domain models, deterministic Ontario su
    - Pure-Python `@dataclass(frozen=True, slots=True)` types: `ScoringFactor`, `WeatherContext`, `ProbabilityPoint`, `FieldBriefing`, `NormalizedObservation`, `BoardAlert`, `BoardSnapshot`.
    - `to_dict()` / `BoardSnapshot.to_json()` serialization producing the exact Section 4 contract.
 2. **`src/twitch_desk/regions.py`:**
-   - Map eBird `subnational2Code` / `subnational2Name` (Ontario's 49 census divisions, e.g., `CA-ON-TO` Toronto, `CA-ON-YO` York, `CA-ON-PE` Peel, `CA-ON-DU` Durham, `CA-ON-HA` Halton, `CA-ON-ES` Essex/Point Pelee, `CA-ON-NI` Niagara, `CA-ON-OT` Ottawa, `CA-ON-NI` / `CA-ON-MU` Muskoka, `CA-ON-TB` Thunder Bay, etc.) into the 5 PRD `ONTARIO_REGIONS`.
-   - Fallback classifier by `(lat, lng)` bounding boxes when `subnational2Code`/`subnational2Name` is missing or unrecognized (e.g., `lat >= 46.2 or lng <= -83.5` -> `"Northern Ontario"`, Algonquin/Muskoka corridor `44.7 <= lat < 46.2 and -80.5 <= lng <= -77.3` -> `"Algonquin / Muskoka"`, etc.).
+   - Map eBird `subnational2Code` / `subnational2Name` (Ontario's 49 census divisions, e.g., `CA-ON-TO` Toronto, `CA-ON-YO` York, `CA-ON-PL` Peel, `CA-ON-DR` Durham, `CA-ON-HT` Halton, `CA-ON-HA` Hamilton, `CA-ON-NI` Niagara, `CA-ON-ES` Essex/Point Pelee, `CA-ON-BC` Bruce, `CA-ON-NP` Nipissing, `CA-ON-LA` Lennox & Addington, `CA-ON-OT` Ottawa, `CA-ON-CO` Cochrane, `CA-ON-TB` Thunder Bay, etc.) into the 9 `ONTARIO_REGIONS`.
+   - Fallback classifier by `(lat, lng)` bounding boxes when `subnational2Code`/`subnational2Name` is missing or unrecognized (e.g., `lng <= -85.5` -> `"Northwestern Ontario"`, `lat >= 46.35` -> `"Northeastern Ontario"`, Algonquin/Muskoka corridor `44.45 <= lat < 46.35 and -80.55 <= lng <= -77.55` -> `"Algonquin / Muskoka"`, etc.).
    - Also provide `REGION_BOUNDS` (`min_lat, min_lng, max_lat, max_lng`) for map zooming in Story 08.
 3. **`migrations/0002_enrich_alerts_telemetry.sql`:**
    - Alter `sightings_alerts` to add:
@@ -189,7 +193,7 @@ Establish the strongly typed pure-Python domain models, deterministic Ontario su
      - `is_fallback INTEGER NOT NULL DEFAULT 0`
    - Add index `idx_sightings_alerts_active_prob ON sightings_alerts (is_active, refind_probability DESC)`.
 4. **`tests/fixtures/ebird_ca_on_sample.json`:**
-   - At least 6 realistic eBird `detail=full` records covering all 5 Ontario regions, including: multi-checklist same-species/same-hotspot sightings, 1 `locationPrivate: true` record, and 1 unreviewed/unconfirmed record.
+   - At least 6 realistic eBird `detail=full` records covering all 9 Ontario regions, including: multi-checklist same-species/same-hotspot sightings, 1 `locationPrivate: true` record, and 1 unreviewed/unconfirmed record.
 
 #### Acceptance Criteria
 - [ ] `BoardSnapshot.to_dict()` matches the Section 4 JSON schema (`schema_version == 1`).
@@ -457,7 +461,7 @@ Build the responsive, high-contrast dark-mode telemetry Odds Board and accessibl
 
 1. **Header & Telemetry Controls:**
    - App title, live freshness timestamp formatted in `America/Toronto` (`Intl.DateTimeFormat`) + relative age (`"12m ago"`), active alert count, and a `%` vs `American Odds` (`-355` / `+220`) display toggle.
-   - Regional filter pills (`All Ontario` + the 5 `ONTARIO_REGIONS` with live counts), species/hotspot search input, and sort selector (`Highest Odds`, `Biggest Risers`, `Most Recent`, `Most Confirmed`).
+   - Regional filter pills (`All Ontario` + the 9 `ONTARIO_REGIONS` with live counts), species/hotspot search input, and sort selector (`Highest Odds`, `Biggest Risers`, `Most Recent`, `Most Confirmed`).
 2. **Ranked Odds Cards:**
    - Display common name, scientific name, rarity tier badge (`MEGA`, `NOTABLE`, `IRRUPTIVE`), hotspot name, county + Ontario region, `last_seen_at` (relative + local), `confirmation_count` / `observer_count`, `refind_probability` progress bar + implied odds (`font-variant-numeric: tabular-nums`), trend pill (`NEW`, `RISING +12%`, `FADING -8%`, `STEADY`), inline SVG probability sparkline from `probability_history`, and transparent `scoring_factors` chips.
    - Clearly badge `is_private_location` cards (`"Approximate Location · Private Property"`).
@@ -468,7 +472,7 @@ Build the responsive, high-contrast dark-mode telemetry Odds Board and accessibl
 
 #### Acceptance Criteria
 - [ ] `modern-web-guidance` skill was executed and its guidance applied.
-- [ ] All 5 Ontario regions, search, sort, and `%` / American Odds toggle filter/update the rendered board without page reload.
+- [ ] All 9 Ontario regions, search, sort, and `%` / American Odds toggle filter/update the rendered board without page reload.
 - [ ] Briefing `<dialog>` opens/closes cleanly via click, `Esc`, and backdrop click, with full keyboard focus management.
 - [ ] Responsive layout works cleanly at desktop (`1280px`) and mobile (`375px`) viewports with zero horizontal overflow.
 

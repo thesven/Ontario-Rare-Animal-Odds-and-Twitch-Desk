@@ -17,52 +17,76 @@ ALL_ONTARIO_DIVISIONS: list[tuple[str, str, str]] = [
     ("CA-ON-PL", "Peel", "Greater Toronto Area / York Region"),
     ("CA-ON-DR", "Durham", "Greater Toronto Area / York Region"),
     ("CA-ON-HT", "Halton", "Greater Toronto Area / York Region"),
-    ("CA-ON-HA", "Hamilton", "Southwestern Ontario"),
-    ("CA-ON-NI", "Niagara", "Southwestern Ontario"),
-    ("CA-ON-HD", "Haldimand", "Southwestern Ontario"),
+    ("CA-ON-HA", "Hamilton", "Hamilton & Niagara"),
+    ("CA-ON-NI", "Niagara", "Hamilton & Niagara"),
+    ("CA-ON-HD", "Haldimand", "Hamilton & Niagara"),
+    ("CA-ON-BN", "Brant", "Hamilton & Niagara"),
     ("CA-ON-NF", "Norfolk", "Southwestern Ontario"),
-    ("CA-ON-BN", "Brant", "Southwestern Ontario"),
-    ("CA-ON-WT", "Waterloo", "Southwestern Ontario"),
-    ("CA-ON-WL", "Wellington", "Southwestern Ontario"),
-    ("CA-ON-DF", "Dufferin", "Southwestern Ontario"),
     ("CA-ON-OX", "Oxford", "Southwestern Ontario"),
-    ("CA-ON-PT", "Perth", "Southwestern Ontario"),
     ("CA-ON-MI", "Middlesex", "Southwestern Ontario"),
     ("CA-ON-EL", "Elgin", "Southwestern Ontario"),
     ("CA-ON-KT", "Chatham-Kent", "Southwestern Ontario"),
     ("CA-ON-ES", "Essex", "Southwestern Ontario"),
     ("CA-ON-LM", "Lambton", "Southwestern Ontario"),
-    ("CA-ON-HU", "Huron", "Southwestern Ontario"),
-    ("CA-ON-BC", "Bruce", "Southwestern Ontario"),
-    ("CA-ON-GR", "Grey", "Southwestern Ontario"),
+    ("CA-ON-BC", "Bruce", "Bruce-Grey & Huron-Waterloo"),
+    ("CA-ON-GR", "Grey", "Bruce-Grey & Huron-Waterloo"),
+    ("CA-ON-HU", "Huron", "Bruce-Grey & Huron-Waterloo"),
+    ("CA-ON-PT", "Perth", "Bruce-Grey & Huron-Waterloo"),
+    ("CA-ON-WT", "Waterloo", "Bruce-Grey & Huron-Waterloo"),
+    ("CA-ON-WL", "Wellington", "Bruce-Grey & Huron-Waterloo"),
+    ("CA-ON-DF", "Dufferin", "Bruce-Grey & Huron-Waterloo"),
     ("CA-ON-MU", "Muskoka", "Algonquin / Muskoka"),
     ("CA-ON-HB", "Haliburton", "Algonquin / Muskoka"),
     ("CA-ON-PS", "Parry Sound", "Algonquin / Muskoka"),
     ("CA-ON-NP", "Nipissing", "Algonquin / Muskoka"),
     ("CA-ON-SC", "Simcoe", "Algonquin / Muskoka"),
     ("CA-ON-VI", "Kawartha Lakes", "Algonquin / Muskoka"),
-    ("CA-ON-OT", "Ottawa", "Eastern Ontario"),
-    ("CA-ON-PB", "Peterborough", "Eastern Ontario"),
-    ("CA-ON-NU", "Northumberland", "Eastern Ontario"),
-    ("CA-ON-PE", "Prince Edward", "Eastern Ontario"),
-    ("CA-ON-HS", "Hastings", "Eastern Ontario"),
-    ("CA-ON-LA", "Lennox and Addington", "Eastern Ontario"),
-    ("CA-ON-FR", "Frontenac", "Eastern Ontario"),
-    ("CA-ON-LG", "Leeds and Grenville", "Eastern Ontario"),
-    ("CA-ON-LN", "Lanark", "Eastern Ontario"),
-    ("CA-ON-RN", "Renfrew", "Eastern Ontario"),
-    ("CA-ON-PR", "Prescott and Russell", "Eastern Ontario"),
-    ("CA-ON-SD", "Stormont, Dundas and Glengarry", "Eastern Ontario"),
-    ("CA-ON-AL", "Algoma", "Northern Ontario"),
-    ("CA-ON-CO", "Cochrane", "Northern Ontario"),
-    ("CA-ON-KR", "Kenora", "Northern Ontario"),
-    ("CA-ON-MA", "Manitoulin", "Northern Ontario"),
-    ("CA-ON-RR", "Rainy River", "Northern Ontario"),
-    ("CA-ON-SU", "Sudbury", "Northern Ontario"),
-    ("CA-ON-GS", "Greater Sudbury", "Northern Ontario"),
-    ("CA-ON-TB", "Thunder Bay", "Northern Ontario"),
-    ("CA-ON-TI", "Timiskaming", "Northern Ontario"),
+    ("CA-ON-PB", "Peterborough", "Kingston & Lake Ontario East"),
+    ("CA-ON-NU", "Northumberland", "Kingston & Lake Ontario East"),
+    ("CA-ON-PE", "Prince Edward", "Kingston & Lake Ontario East"),
+    ("CA-ON-HS", "Hastings", "Kingston & Lake Ontario East"),
+    ("CA-ON-LA", "Lennox and Addington", "Kingston & Lake Ontario East"),
+    ("CA-ON-FR", "Frontenac", "Kingston & Lake Ontario East"),
+    ("CA-ON-OT", "Ottawa", "Ottawa Valley & Eastern Ontario"),
+    ("CA-ON-LN", "Lanark", "Ottawa Valley & Eastern Ontario"),
+    ("CA-ON-LG", "Leeds and Grenville", "Ottawa Valley & Eastern Ontario"),
+    ("CA-ON-RN", "Renfrew", "Ottawa Valley & Eastern Ontario"),
+    ("CA-ON-PR", "Prescott and Russell", "Ottawa Valley & Eastern Ontario"),
+    ("CA-ON-SD", "Stormont, Dundas and Glengarry", "Ottawa Valley & Eastern Ontario"),
+    ("CA-ON-AL", "Algoma", "Northeastern Ontario"),
+    ("CA-ON-CO", "Cochrane", "Northeastern Ontario"),
+    ("CA-ON-MA", "Manitoulin", "Northeastern Ontario"),
+    ("CA-ON-SU", "Sudbury", "Northeastern Ontario"),
+    ("CA-ON-GS", "Greater Sudbury", "Northeastern Ontario"),
+    ("CA-ON-TI", "Timiskaming", "Northeastern Ontario"),
+    ("CA-ON-KR", "Kenora", "Northwestern Ontario"),
+    ("CA-ON-RR", "Rainy River", "Northwestern Ontario"),
+    ("CA-ON-TB", "Thunder Bay", "Northwestern Ontario"),
 ]
+
+COORD_CASES: list[tuple[float, float, str]] = [
+    (43.6215, -79.3365, "Greater Toronto Area / York Region"),  # Toronto
+    (43.4475, -79.6877, "Greater Toronto Area / York Region"),  # Oakville
+    (43.2557, -79.8711, "Hamilton & Niagara"),  # Hamilton
+    (43.1592, -79.2469, "Hamilton & Niagara"),  # Niagara
+    (41.9469, -82.5177, "Southwestern Ontario"),  # Point Pelee
+    (42.5833, -80.4000, "Southwestern Ontario"),  # Long Point
+    (43.4643, -80.5204, "Bruce-Grey & Huron-Waterloo"),  # Waterloo
+    (45.2528, -81.6626, "Bruce-Grey & Huron-Waterloo"),  # Tobermory / Bruce Peninsula
+    (45.5882, -78.3709, "Algonquin / Muskoka"),  # Algonquin Park
+    (44.0005, -77.7219, "Kingston & Lake Ontario East"),  # Presqu'ile
+    (44.1486, -76.6572, "Kingston & Lake Ontario East"),  # Amherst Island
+    (45.3679, -75.8902, "Ottawa Valley & Eastern Ontario"),  # Ottawa
+    (45.5542, -74.8886, "Ottawa Valley & Eastern Ontario"),  # Alfred
+    (45.7755, -82.4573, "Northeastern Ontario"),  # Manitoulin
+    (51.2725, -80.6431, "Northeastern Ontario"),  # Moosonee
+    (48.3529, -89.2226, "Northwestern Ontario"),  # Thunder Bay
+    (49.7670, -94.4894, "Northwestern Ontario"),  # Kenora
+]
+
+
+def test_divisions_cover_all_nine_regions() -> None:
+    assert {region for _, _, region in ALL_ONTARIO_DIVISIONS} == set(ONTARIO_REGIONS)
 
 
 @pytest.mark.parametrize(("code", "name", "expected_region"), ALL_ONTARIO_DIVISIONS)
@@ -80,11 +104,14 @@ def test_all_ontario_census_divisions_classify_consistently(
     [
         ("Regional Municipality of Peel", "Greater Toronto Area / York Region"),
         ("York Region", "Greater Toronto Area / York Region"),
+        ("City of Hamilton", "Hamilton & Niagara"),
         ("Essex County", "Southwestern Ontario"),
-        ("Thunder Bay District", "Northern Ontario"),
-        ("Stormont, Dundas & Glengarry United Counties", "Eastern Ontario"),
+        ("Waterloo Region", "Bruce-Grey & Huron-Waterloo"),
         ("Muskoka District Municipality", "Algonquin / Muskoka"),
-        ("City of Toronto", "Greater Toronto Area / York Region"),
+        ("Prince Edward County", "Kingston & Lake Ontario East"),
+        ("Stormont, Dundas & Glengarry United Counties", "Ottawa Valley & Eastern Ontario"),
+        ("Greater Sudbury", "Northeastern Ontario"),
+        ("Thunder Bay District", "Northwestern Ontario"),
     ],
 )
 def test_administrative_suffixes_and_prefixes_normalize(
@@ -98,36 +125,24 @@ def test_collision_prone_codes_map_distinctly() -> None:
     assert classify_ontario_region(subnational2_code="CA-ON-PL") == (
         "Greater Toronto Area / York Region"
     )
-    assert classify_ontario_region(subnational2_code="CA-ON-PE") == "Eastern Ontario"
+    assert classify_ontario_region(subnational2_code="CA-ON-PE") == ("Kingston & Lake Ontario East")
     assert classify_ontario_region(subnational2_code="CA-ON-DR") == (
         "Greater Toronto Area / York Region"
     )
-    assert classify_ontario_region(subnational2_code="CA-ON-DF") == "Southwestern Ontario"
+    assert classify_ontario_region(subnational2_code="CA-ON-DF") == ("Bruce-Grey & Huron-Waterloo")
     assert classify_ontario_region(subnational2_code="CA-ON-HT") == (
         "Greater Toronto Area / York Region"
     )
-    assert classify_ontario_region(subnational2_code="CA-ON-HA") == "Southwestern Ontario"
+    assert classify_ontario_region(subnational2_code="CA-ON-HA") == "Hamilton & Niagara"
     assert classify_ontario_region(subnational2_code="CA-ON-HB") == "Algonquin / Muskoka"
-    assert classify_ontario_region(subnational2_code="CA-ON-HS") == "Eastern Ontario"
+    assert classify_ontario_region(subnational2_code="CA-ON-HS") == ("Kingston & Lake Ontario East")
 
 
-@pytest.mark.parametrize(
-    ("lat", "lng", "expected_region"),
-    [
-        (43.6215, -79.3365, "Greater Toronto Area / York Region"),  # Toronto
-        (43.4475, -79.6877, "Greater Toronto Area / York Region"),  # Oakville
-        (43.2557, -79.8711, "Southwestern Ontario"),  # Hamilton
-        (43.1592, -79.2469, "Southwestern Ontario"),  # Niagara
-        (41.9469, -82.5177, "Southwestern Ontario"),  # Point Pelee
-        (45.2528, -81.6626, "Southwestern Ontario"),  # Tobermory / Bruce Peninsula
-        (45.5882, -78.3709, "Algonquin / Muskoka"),  # Algonquin Park
-        (45.3679, -75.8902, "Eastern Ontario"),  # Ottawa
-        (44.0005, -77.7219, "Eastern Ontario"),  # Presqu'ile
-        (48.3529, -89.2226, "Northern Ontario"),  # Thunder Bay
-        (45.7755, -82.4573, "Northern Ontario"),  # Manitoulin
-        (51.2725, -80.6431, "Northern Ontario"),  # Moosonee
-    ],
-)
+def test_coordinate_cases_cover_all_nine_regions() -> None:
+    assert {region for _, _, region in COORD_CASES} == set(ONTARIO_REGIONS)
+
+
+@pytest.mark.parametrize(("lat", "lng", "expected_region"), COORD_CASES)
 def test_coordinate_fallback_reaches_all_regions(
     lat: float,
     lng: float,

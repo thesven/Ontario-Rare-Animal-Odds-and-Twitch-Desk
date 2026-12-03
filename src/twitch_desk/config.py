@@ -7,8 +7,12 @@ DEFAULT_PROBABILITY_SHIFT_THRESHOLD = 0.15
 
 ONTARIO_REGIONS: tuple[str, ...] = (
     "Greater Toronto Area / York Region",
+    "Hamilton & Niagara",
     "Southwestern Ontario",
+    "Bruce-Grey & Huron-Waterloo",
     "Algonquin / Muskoka",
-    "Eastern Ontario",
-    "Northern Ontario",
+    "Kingston & Lake Ontario East",
+    "Ottawa Valley & Eastern Ontario",
+    "Northeastern Ontario",
+    "Northwestern Ontario",
 )
