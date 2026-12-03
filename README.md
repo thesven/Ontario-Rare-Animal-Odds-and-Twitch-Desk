@@ -2,7 +2,7 @@
 
 Real-time birding intelligence and refind-probability ("odds") board for notable and rare bird sightings across Ontario (`CA-ON`), built on Cloudflare's Free Tier with Python Workers, D1, Workers KV, Cron Triggers, Static Assets, and event-gated OpenAI structured JSON briefings.
 
-See [docs/PRD.md](docs/PRD.md) for the full product specification and [AGENTS.md](AGENTS.md) for agent commands and engineering rules.
+See [docs/PRD.md](docs/PRD.md) for the full product specification, [docs/STORIES.md](docs/STORIES.md) for the ordered V1 implementation stories, and [AGENTS.md](AGENTS.md) for agent commands and engineering rules.
 
 ## Architecture Overview
 

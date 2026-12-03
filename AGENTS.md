@@ -29,7 +29,7 @@ Run these yourself; don't ask the user to.
 - `public/`: Single-page web frontend served by Cloudflare Workers Static Assets
 - `migrations/`: D1 SQLite schema migrations
 - `tests/`: `pytest` unit and Worker handler tests mirroring `src/`
-- `docs/PRD.md`: Product Requirements Document and Cloudflare Free-Tier design
+- `docs/PRD.md`, `docs/STORIES.md`: Product Requirements Document and ordered V1 implementation stories
 - `.agents/`, `.codex/`, `.claude/`: Shared hooks, skills, guardrails, and MCP configs for Antigravity, OpenAI Codex, and Claude Code (`CLAUDE.md` imports `AGENTS.md`)
 
 ## Rules
