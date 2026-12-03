@@ -1,6 +1,9 @@
 """Deterministic odds formatting and board snapshot helpers."""
 
-from twitch_desk.config import ONTARIO_REGIONS, REGION_CODE
+from typing import Any
+
+from twitch_desk.config import REGION_CODE
+from twitch_desk.models import BoardSnapshot
 
 _MIN_PROBABILITY = 0.01
 _MAX_PROBABILITY = 0.99
@@ -23,13 +26,13 @@ def probability_to_american_odds(probability: float) -> str:
 def build_empty_board_snapshot(
     generated_at: str,
     region_code: str = REGION_CODE,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Return a schema-consistent quiet-state board payload when no KV snapshot is cached."""
-    return {
-        "region": region_code,
-        "generated_at": generated_at,
-        "status": "quiet",
-        "message": "No active notable bird alerts cached yet. Next scheduled check runs every 30m.",
-        "regions": list(ONTARIO_REGIONS),
-        "alerts": [],
-    }
+    snapshot = BoardSnapshot(
+        generated_at=generated_at,
+        status="quiet",
+        message="No active notable bird alerts cached yet. Next scheduled check runs every 30m.",
+        alerts=(),
+        region=region_code,
+    )
+    return snapshot.to_dict()

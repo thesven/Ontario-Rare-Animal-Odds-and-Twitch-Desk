@@ -57,6 +57,7 @@ async def test_board_endpoint_empty_fallback() -> None:
     response = await worker.fetch(SimpleNamespace(url="https://example.test/api/board"))
     assert response.status == 200
     payload = json.loads(response.body)
+    assert payload["schema_version"] == 1
     assert payload["region"] == REGION_CODE
     assert payload["status"] == "quiet"
     assert payload["alerts"] == []

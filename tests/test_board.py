@@ -28,6 +28,7 @@ def test_probability_to_american_odds_rejects_out_of_range(bad_value: float) -> 
 
 def test_build_empty_board_snapshot() -> None:
     snapshot = build_empty_board_snapshot("2026-12-03T12:00:00+00:00")
+    assert snapshot["schema_version"] == 1
     assert snapshot["region"] == REGION_CODE
     assert snapshot["status"] == "quiet"
     assert snapshot["generated_at"] == "2026-12-03T12:00:00+00:00"
