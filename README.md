@@ -28,7 +28,7 @@ See [docs/PRD.md](docs/PRD.md) for the full product specification, [docs/STORIES
 3. Apply local D1 migrations:
 
    ```bash
-   npx wrangler d1 migrations apply DB --local
+   npx --yes wrangler d1 migrations apply DB --local -y
    ```
 
 4. Run the Worker locally:

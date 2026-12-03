@@ -9,7 +9,9 @@ __pycache__/
 
 # Cloudflare / Wrangler / Pywrangler
 .wrangler/
+.venv-workers/
 python_modules/
+src/vendor/
 dist/
 node_modules/
 

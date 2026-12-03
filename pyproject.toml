@@ -13,6 +13,7 @@ dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.25.0",
     "ruff>=0.11.0",
+    "uv>=0.13.4",
     "vulture>=2.14",
     "workers-py>=1.17.0",
     "workers-runtime-sdk>=1.9.0",
@@ -28,6 +29,7 @@ asyncio_default_fixture_loop_scope = "function"
 target-version = "py314"
 line-length = 100
 src = ["src", "tests"]
+extend-exclude = [".venv-workers", "python_modules"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
@@ -36,6 +38,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 pythonVersion = "3.14"
 include = ["src", "tests"]
 extraPaths = ["src"]
+exclude = [".venv", ".venv-workers", "python_modules"]
 typeCheckingMode = "standard"
 
 [tool.vulture]
@@ -44,7 +47,7 @@ min_confidence = 80
 
 [tool.deptry]
 known_first_party = ["entry", "twitch_desk"]
-extend_exclude = ["vulture_whitelist.py", "python_modules"]
+extend_exclude = ["vulture_whitelist.py", "python_modules", ".venv-workers"]
 
 [tool.deptry.per_rule_ignores]
 DEP001 = ["workers", "js", "pyodide"]
