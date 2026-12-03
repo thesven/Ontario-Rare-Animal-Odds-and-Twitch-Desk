@@ -1,0 +1,4 @@
+# Project-scoped OpenAI Codex configuration (active once the repo is trusted).
+
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"

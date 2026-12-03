@@ -24,7 +24,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh" }
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/guard.sh" }
         ]
       }
     ],
@@ -32,14 +32,14 @@
       {
         "matcher": "Edit|Write",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh" }
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/format.sh" }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/typecheck.sh" }
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/typecheck.sh" }
         ]
       }
     ]

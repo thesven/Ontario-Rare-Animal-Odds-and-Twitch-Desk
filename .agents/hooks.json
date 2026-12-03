@@ -1,0 +1,39 @@
+{
+  "guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "format": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/format.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "typecheck": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./hooks/typecheck.sh",
+        "timeout": 30
+      }
+    ]
+  }
+}

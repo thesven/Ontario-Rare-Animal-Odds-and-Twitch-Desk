@@ -30,6 +30,7 @@ Run these yourself; don't ask the user to.
 - `migrations/`: D1 SQLite schema migrations
 - `tests/`: `pytest` unit and Worker handler tests mirroring `src/`
 - `docs/PRD.md`: Product Requirements Document and Cloudflare Free-Tier design
+- `.agents/`, `.codex/`, `.claude/`: Shared hooks, skills, guardrails, and MCP configs for Antigravity, OpenAI Codex, and Claude Code (`CLAUDE.md` imports `AGENTS.md`)
 
 ## Rules
 

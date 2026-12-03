@@ -51,3 +51,20 @@ uv run ruff check . && uv run ruff format --check .
 uv run pyright
 uv run vulture && uv run deptry .
 ```
+
+## AI Coding Agents (Antigravity, OpenAI Codex, Claude Code)
+
+All three agents share the same instructions, hook scripts, and workspace skills:
+
+| Capability | Antigravity | OpenAI Codex | Claude Code |
+|---|---|---|---|
+| Instructions | `AGENTS.md` | `AGENTS.md` | `CLAUDE.md` (`@AGENTS.md`) |
+| Lifecycle Hooks | `.agents/hooks.json` | `.codex/hooks.json` | `.claude/settings.json` |
+| Shared Hook Scripts | `.agents/hooks/` | `.agents/hooks/` | `.agents/hooks/` |
+| Secret & Command Guards | `guard.sh` (`run_command` + `read_file`) | `.codex/rules/guard.rules` + `guard.sh` | `permissions.deny` + `guard.sh` |
+| Workspace Skills | `.agents/skills/` | `.agents/skills/` | `.claude/skills/` (symlinked) |
+| Context7 MCP | Global/plugin config | `.codex/config.toml` | `.mcp.json` |
+
+- **Antigravity:** Enable the Context7 and Cloudflare plugins if not already active globally.
+- **OpenAI Codex:** Trust this repository and approve project hooks (`/hooks`) on first session.
+- **Claude Code:** Install `pyright` globally (`npm i -g pyright`) if using `pyright-lsp`.
