@@ -6,6 +6,9 @@ EBIRD_NOTABLE_URL = (
     f"https://api.ebird.org/v2/data/obs/{REGION_CODE}/recent/notable"
     f"?detail=full&back={EBIRD_BACK_DAYS}"
 )
+OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+WEATHER_GRID_PRECISION = 1
+WEATHER_MAX_GRID_CELLS = 80
 BOARD_SCHEMA_VERSION = 1
 BOARD_SNAPSHOT_KV_KEY = "board:ca-on:v1"
 DEFAULT_PROBABILITY_SHIFT_THRESHOLD = 0.15
