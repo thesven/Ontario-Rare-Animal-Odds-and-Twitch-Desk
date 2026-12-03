@@ -53,8 +53,9 @@ Use this workflow for local development and verification in `ontario-rare-birds-
 - After changing dependencies in `pyproject.toml`, run `uv run pywrangler sync` to regenerate `pylock.toml` (committed). Keep generated `.venv-workers/` and `python_modules/` gitignored and excluded in `[tool.ruff]`, `[tool.pyright]`, and `[tool.deptry]`.
 - Keep domain logic under `src/twitch_desk/` free of `workers`/`js`/`pyodide` imports so `uv run pytest` runs natively in CPython 3.14.
 
-## `workers-runtime-sdk` & D1 Pitfalls
+## Pyodide, `workers-runtime-sdk`, & D1 Pitfalls
 
+- Base Pyodide in `workerd` has no `/usr/share/zoneinfo` or `tzdata` package: `zoneinfo.ZoneInfo("America/Toronto")` succeeds in host CPython `pytest` yet fails in `pywrangler dev` with `ZoneInfoNotFoundError`. Reuse `twitch_desk.ebird.ONTARIO_TIMEZONE` (pure-Python `datetime.tzinfo`) or `datetime.UTC` in `src/`, and smoke-test new `src/` modules against `uv run pywrangler dev` (`GET /api/health`).
 - `workers.Response.json` is an async instance method (`await resp.json()`), not a factory classmethod — build JSON responses with `Response(json.dumps(payload), headers={"content-type": "application/json; charset=utf-8"})`.
 - Inside `Default(WorkerEntrypoint)`, always read bindings from `self.env` (`self.env.DB`, `self.env.BOARD_KV`) rather than the raw `env` parameter in `scheduled(self, controller, env, ctx)`, because `WorkerEntrypoint` wraps `self.env` for Python/JS marshaling.
 - D1/SQLite `ALTER TABLE` supports only one `ADD COLUMN` per statement, and any `NOT NULL` column added via `ALTER TABLE` must declare a constant `DEFAULT`.
