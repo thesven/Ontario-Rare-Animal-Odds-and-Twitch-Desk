@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local `uv run pywrangler dev` (never commit .dev.vars)
+# Production secrets are set via `npx wrangler secret put <NAME>`
+EBIRD_API_KEY=your_ebird_api_v2_key_here
+OPENAI_API_KEY=your_openai_api_key_here

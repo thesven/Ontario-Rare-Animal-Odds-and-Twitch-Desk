@@ -1,0 +1,31 @@
+{
+  "name": "ontario-rare-birds-twitch-desk",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": ["python_workers"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BOARD_KV",
+      "id": "00000000000000000000000000000000"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ontario-twitch-desk-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/30 * * * *"]
+  },
+  "vars": {
+    "REGION_CODE": "CA-ON",
+    "PROBABILITY_SHIFT_THRESHOLD": "0.15"
+  }
+}

@@ -1,0 +1,28 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Cloudflare / Wrangler / Pywrangler
+.wrangler/
+python_modules/
+dist/
+node_modules/
+
+# Secrets
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# OS / Editor
+.DS_Store

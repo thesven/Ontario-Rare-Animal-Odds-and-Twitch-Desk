@@ -1,0 +1,49 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in this repo. Keep it short: every line is loaded into every session.
+
+## What this is
+
+Real-time birding intelligence and refind-probability ("odds") board for notable and rare bird sightings across Ontario (`CA-ON`), running on Cloudflare Python Workers, D1, Workers KV, Cron Triggers, and Static Assets with event-gated OpenAI structured JSON briefings. Full product spec: `docs/PRD.md`.
+
+## Commands
+
+Run these yourself; don't ask the user to.
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Test (all) | `uv run pytest` |
+| Test (one) | `uv run pytest tests/test_board.py -k name` |
+| Lint + format | `uv run ruff check --fix . && uv run ruff format .` |
+| Type check | `uv run pyright` |
+| Dead code | `uv run vulture && uv run deptry .` |
+| Migrate D1 (local) | `npx wrangler d1 migrations apply DB --local` |
+| Run locally | `uv run pywrangler dev` |
+| Trigger cron locally | `curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"` |
+
+## Layout
+
+- `src/entry.py`: Cloudflare `WorkerEntrypoint` (`fetch` edge API + `scheduled` cron trigger)
+- `src/twitch_desk/`: Pure-Python domain package (`config.py`, `board.py`, and future `ingest`, `scoring`, `briefing`, `storage` modules)
+- `public/`: Single-page web frontend served by Cloudflare Workers Static Assets
+- `migrations/`: D1 SQLite schema migrations
+- `tests/`: `pytest` unit and Worker handler tests mirroring `src/`
+- `docs/PRD.md`: Product Requirements Document and Cloudflare Free-Tier design
+
+## Rules
+
+- Verify by running: a change is done when `uv run pytest`, `uv run ruff check .`, and `uv run pyright` pass, not when the code looks right.
+- Add or update a test with every behaviour change. Fix flaky tests; never retry them until green.
+- Don't add a dependency for what Python stdlib or Workers Web APIs can do; runtime packages must be pure-Python or Pyodide-supported wheels. Ask before adding one.
+- Comments describe what the code does and why, never edit history ("added", "fixed", ticket numbers).
+- Never read or print secrets (`.env`, `.dev.vars`, keys). Use `.dev.vars.example` for variable names.
+- Never force-push, rewrite shared history, or commit to `main` directly (use feature branches).
+- Zero LLM calls on visitor requests: OpenAI calls run only inside `scheduled` ingestion when a new alert appears or `refind_probability` moves past threshold, using strict JSON Schema validation, timeouts, and fallback copy.
+- Frontend reads hit pre-computed KV (`BOARD_KV`) snapshots; D1 (`DB`) stores normalized state, probability history, and cached briefings.
+
+## Gotchas
+
+- Cloudflare Python Workers execute `src/entry.py` with `src/` on `sys.path` in Pyodide (Python 3.14). Always import local packages as `from twitch_desk... import ...`, never `from src.twitch_desk...`.
+- `workers`, `js`, and `pyodide` are injected by the Cloudflare runtime in production; keep `workers-runtime-sdk` and `workers-py` in `[dependency-groups].dev` only—never in `[project].dependencies`.
+- Keep deterministic scoring, state-change diffs, and schema validation pure-Python inside `src/twitch_desk/` (free of `js`/`workers` bindings) so `pytest` runs natively in CPython.
