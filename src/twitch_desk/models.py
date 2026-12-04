@@ -233,6 +233,10 @@ class BoardAlert:
     photo_url: str | None = None
     photo_attribution: str | None = None
     external_url: str | None = None
+    # Persisted to D1 so carried-forward iNat alerts can be rebuilt and ranked; not part
+    # of the public board JSON.
+    is_reviewed_valid: bool = False
+    global_obs_count: int | None = None
 
     def __post_init__(self) -> None:
         _validate_finite_float(self.refind_probability, "refind_probability")

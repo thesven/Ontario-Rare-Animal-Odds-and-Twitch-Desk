@@ -65,10 +65,10 @@ flowchart LR
 | Resource | Cloudflare Free Limit | Target Usage in V1 |
 |---|---|---|
 | **Worker CPU Time** | `10 ms` active CPU / invocation | Pure-Python stdlib only (no heavy SDKs); I/O wait does not count toward CPU. |
-| **External Subrequests** | `50` / invocation | **`<= 7` per cron run**: `1` eBird + `1` Open-Meteo + `<= 5` OpenAI (`MAX_BRIEFINGS_PER_RUN = 5`). |
-| **Workers KV Writes** | `1,000` writes / day | **`48` writes / day** (1 write to `board:ca-on:v1` per 30-min cron; never per-alert keys). |
+| **External Subrequests** | `50` / invocation | **`<= 12` per cron run**: `1` eBird + `5` iNaturalist (4 taxa + threatened) + `1` Open-Meteo + `<= 5` OpenAI (`MAX_BRIEFINGS_PER_RUN = 5`). |
+| **Workers KV Writes** | `1,000` writes / day | **`48` writes / day** (1 write to `board:ca-on:v2` per 30-min cron; never per-alert keys). |
 | **Workers KV Reads** | `100,000` reads / day | `1` KV read per `GET /api/board` (mitigated further by `Cache-Control` + `ETag` `304`). |
-| **Cloudflare D1 Queries** | `50` queries / invocation; `100K` rows written/day | `<= 4` round-trips per cron run via `self.env.DB.batch([...])`; `0` D1 queries on visitor reads. |
+| **Cloudflare D1 Queries** | `50` queries / invocation (a `batch()` counts as one); `100K` rows written/day; `5M` rows read/day | `<= 4` round-trips per cron run via `self.env.DB.batch([...])`; `0` D1 queries on visitor reads. iNat-only alerts capped at `MAX_INAT_ALERTS_PER_RUN = 150`; unchanged alerts skip their writes, so the logged `estimated_d1_rows_written` stays `<= ~1,000` per run (`< 48K`/day). Previous-state reads cover only active and last-72h alerts; inactive alerts older than 14 days are pruned. |
 | **Hosting Cost** | `\$0` / month | All bindings (`Workers`, `D1`, `KV`, `Assets`, `Cron`) fit within Free Tier. |
 
 ---

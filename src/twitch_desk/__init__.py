@@ -30,6 +30,7 @@ from twitch_desk.config import (
     INAT_PER_PAGE,
     INAT_USER_AGENT,
     MAX_BRIEFINGS_PER_RUN,
+    MAX_INAT_ALERTS_PER_RUN,
     MAX_PROBABILITY_HISTORY_POINTS,
     MAX_REFIND_PROBABILITY,
     MIN_REFIND_PROBABILITY,
@@ -66,6 +67,8 @@ from twitch_desk.merge import (
     canonical_binomial,
     haversine_km,
     merge_wildlife_observations,
+    select_inat_candidates,
+    union_inat_carry_forward,
 )
 from twitch_desk.models import (
     BoardAlert,
@@ -106,6 +109,8 @@ from twitch_desk.scoring import (
     should_generate_briefing,
 )
 from twitch_desk.storage import (
+    PersistResult,
+    PreviousRunState,
     load_previous_alert_states,
     persist_pipeline_state,
 )
@@ -142,6 +147,7 @@ __all__ = [
     "INAT_USER_AGENT",
     "IRRUPTIVE_SPECIES_CODES",
     "MAX_BRIEFINGS_PER_RUN",
+    "MAX_INAT_ALERTS_PER_RUN",
     "MAX_PROBABILITY_HISTORY_POINTS",
     "MAX_REFIND_PROBABILITY",
     "MEGA_SPECIES_CODES",
@@ -172,9 +178,11 @@ __all__ = [
     "FieldBriefing",
     "InaturalistIngestResult",
     "NormalizedObservation",
+    "PersistResult",
     "PipelineRunResult",
     "PostJsonCallable",
     "PreviousAlertState",
+    "PreviousRunState",
     "ProbabilityPoint",
     "RarityTier",
     "RegionBounds",
@@ -220,5 +228,7 @@ __all__ = [
     "score_alert",
     "score_observations_batch",
     "select_briefing_candidates",
+    "select_inat_candidates",
     "should_generate_briefing",
+    "union_inat_carry_forward",
 ]

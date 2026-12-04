@@ -22,6 +22,7 @@ from twitch_desk.config import (
     EBIRD_NOTABLE_URL,
     INAT_OBSERVATIONS_URL,
     MAX_BRIEFINGS_PER_RUN,
+    MAX_INAT_ALERTS_PER_RUN,
     OPEN_METEO_FORECAST_URL,
     OPENAI_MODEL,
     OPENAI_RESPONSES_URL,
@@ -39,7 +40,11 @@ from twitch_desk.inaturalist import (
     InaturalistIngestResult,
     fetch_ontario_inaturalist_observations,
 )
-from twitch_desk.merge import merge_wildlife_observations
+from twitch_desk.merge import (
+    merge_wildlife_observations,
+    select_inat_candidates,
+    union_inat_carry_forward,
+)
 from twitch_desk.models import BoardAlert, BoardSnapshot, NormalizedObservation, WeatherContext
 from twitch_desk.scoring import score_observations_batch
 from twitch_desk.storage import load_previous_alert_states, persist_pipeline_state
@@ -61,6 +66,9 @@ class PipelineRunResult:
     snapshot: BoardSnapshot
     inat_fetched_raw: int = 0
     cross_merged: int = 0
+    inat_carried_forward: int = 0
+    inat_capped: int = 0
+    estimated_rows_written: int = 0
 
 
 def _normalize_now_utc(now_utc: datetime | None) -> datetime:
@@ -107,6 +115,7 @@ async def run_ingestion_pipeline(
     inat_url: str = INAT_OBSERVATIONS_URL,
     include_inaturalist: bool = True,
     merge_radius_km: float = CROSS_SOURCE_MERGE_RADIUS_KM,
+    max_inat_alerts: int = MAX_INAT_ALERTS_PER_RUN,
     weather_url: str = OPEN_METEO_FORECAST_URL,
     openai_url: str = OPENAI_RESPONSES_URL,
     openai_model: str = OPENAI_MODEL,
@@ -120,6 +129,8 @@ async def run_ingestion_pipeline(
     started = time.monotonic()
     now_dt = _normalize_now_utc(now_utc)
     now_iso = now_dt.isoformat(timespec="seconds")
+
+    previous_run = await load_previous_alert_states(db, now_iso=now_iso)
 
     if include_inaturalist:
         ingest_result, inat_result = await asyncio.gather(
@@ -142,12 +153,22 @@ async def run_ingestion_pipeline(
         )
         inat_result = InaturalistIngestResult(observations=(), raw_count=0, skipped_count=0)
 
+    # The iNat feed only returns the newest page per taxon, so still-active iNat alerts
+    # that fell off it are carried forward from D1 until they go stale.
+    carried = previous_run.carry_forward if include_inaturalist else ()
+    inat_observations = union_inat_carry_forward(inat_result.observations, carried)
+    fresh_inat_ids = {obs.alert_id for obs in inat_result.observations}
+    carried_forward_count = sum(1 for obs in carried if obs.alert_id not in fresh_inat_ids)
+
     merged_observations, cross_merged = merge_wildlife_observations(
         ingest_result.observations,
-        inat_result.observations,
+        inat_observations,
         radius_km=merge_radius_km,
     )
-    recent_observations = _filter_recent_observations(merged_observations, now_dt=now_dt)
+    recent_observations, inat_capped = select_inat_candidates(
+        _filter_recent_observations(merged_observations, now_dt=now_dt),
+        limit=max_inat_alerts,
+    )
 
     weather_candidates = sorted(
         recent_observations,
@@ -165,13 +186,11 @@ async def run_ingestion_pipeline(
         base_url=weather_url,
     )
 
-    previous_by_alert, previously_active_ids = await load_previous_alert_states(db)
-
     scored_results, ranked_alerts = score_observations_batch(
         recent_observations,
         now_utc=now_dt,
         weather_by_alert=weather_by_alert,
-        previous_by_alert=previous_by_alert,
+        previous_by_alert=previous_run.states,
         shift_threshold=shift_threshold,
     )
 
@@ -193,13 +212,14 @@ async def run_ingestion_pipeline(
         max_calls=max_briefings_per_run,
     )
 
-    d1_statements = await persist_pipeline_state(
+    persist_result = await persist_pipeline_state(
         db,
         active_alerts=briefing_result.alerts,
         updated_briefing_ids=briefing_result.updated_alert_ids,
-        previously_active_ids=previously_active_ids,
+        previously_active_ids=previous_run.previously_active_ids,
         now_iso=now_iso,
         retention_days=retention_days,
+        fingerprints=previous_run.fingerprints,
     )
 
     active_count = len(briefing_result.alerts)
@@ -222,11 +242,14 @@ async def run_ingestion_pipeline(
         openai_calls=briefing_result.openai_calls,
         fallback_briefings=briefing_result.fallback_briefings,
         cached_briefings=briefing_result.cached_briefings,
-        d1_statements=d1_statements,
+        d1_statements=persist_result.statements,
         duration_ms=duration_ms,
         snapshot=snapshot,
         inat_fetched_raw=inat_result.raw_count,
         cross_merged=cross_merged,
+        inat_carried_forward=carried_forward_count,
+        inat_capped=inat_capped,
+        estimated_rows_written=persist_result.estimated_rows_written,
     )
 
 
@@ -283,6 +306,8 @@ def build_seed_board_snapshot(
                 photo_url=alert.photo_url,
                 photo_attribution=alert.photo_attribution,
                 external_url=alert.external_url,
+                is_reviewed_valid=alert.is_reviewed_valid,
+                global_obs_count=alert.global_obs_count,
             )
         )
 

@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -112,14 +113,16 @@ async def test_persist_and_load_round_trip_with_sqlite_migrations() -> None:
     db = SqliteD1Database()
     alert = _make_alert()
 
-    stmt_count = await persist_pipeline_state(
+    persisted = await persist_pipeline_state(
         db,
         active_alerts=[alert],
         updated_briefing_ids={alert.alert_id},
         previously_active_ids=frozenset(),
         now_iso="2026-12-03T14:30:00+00:00",
     )
-    assert stmt_count == 5
+    # upsert + snapshot + briefing + stale deactivation + 4 prune statements
+    assert persisted.statements == 8
+    assert persisted.estimated_rows_written == 2 + 2 + 1 + 5
     assert db.batch_calls == 1
     assert db.last_batch_type is list
 
@@ -147,7 +150,8 @@ async def test_persist_and_load_round_trip_with_sqlite_migrations() -> None:
             """
         )
 
-    states, previously_active = await load_previous_alert_states(db)
+    previous = await load_previous_alert_states(db)
+    states, previously_active = previous.states, previous.previously_active_ids
     assert db.read_calls == 2
     assert previously_active == frozenset({"snwowl1:L123456", "old:L9"})
     loaded = states["snwowl1:L123456"]
@@ -180,3 +184,144 @@ async def test_persist_and_load_round_trip_with_sqlite_migrations() -> None:
     ).fetchone()
     assert stored_weather is not None
     assert json.loads(stored_weather[0])["wind_cardinal"] == "NW"
+
+
+async def test_unchanged_alert_skips_upsert_and_snapshot_writes() -> None:
+    db = SqliteD1Database()
+    alert = _make_alert()
+    await persist_pipeline_state(
+        db,
+        active_alerts=[alert],
+        updated_briefing_ids={alert.alert_id},
+        previously_active_ids=frozenset(),
+        now_iso="2026-12-03T14:30:00+00:00",
+    )
+
+    previous = await load_previous_alert_states(db, now_iso="2026-12-03T15:00:00+00:00")
+    unchanged = await persist_pipeline_state(
+        db,
+        active_alerts=[alert],
+        updated_briefing_ids=set(),
+        previously_active_ids=previous.previously_active_ids,
+        now_iso="2026-12-03T15:00:00+00:00",
+        fingerprints=previous.fingerprints,
+    )
+    assert unchanged.statements == 5  # maintenance statements only
+    assert unchanged.estimated_rows_written == 5
+
+    moved = replace(alert, refind_probability=0.61, implied_odds="-156")
+    previous = await load_previous_alert_states(db, now_iso="2026-12-03T15:30:00+00:00")
+    changed = await persist_pipeline_state(
+        db,
+        active_alerts=[moved],
+        updated_briefing_ids=set(),
+        previously_active_ids=previous.previously_active_ids,
+        now_iso="2026-12-03T15:30:00+00:00",
+        fingerprints=previous.fingerprints,
+    )
+    assert changed.statements == 7  # upsert + snapshot + maintenance
+    snapshot_probs = [
+        row[0]
+        for row in db.conn.execute(
+            "SELECT refind_probability FROM probability_snapshots ORDER BY recorded_at"
+        )
+    ]
+    assert snapshot_probs == [0.78, 0.61]
+
+
+async def test_active_inat_alert_is_returned_for_carry_forward() -> None:
+    db = SqliteD1Database()
+    inat_alert = replace(
+        _make_alert(alert_id="inat:26790:45.58:-78.37"),
+        species_code="inat-26790",
+        common_name="Spotted Salamander",
+        scientific_name="Ambystoma maculatum",
+        hotspot_id=None,
+        hotspot_name="Algonquin Park, ON, Canada",
+        taxon_group="amphibians",
+        data_source="inaturalist",
+        is_threatened=True,
+        is_reviewed_valid=True,
+        global_obs_count=1200,
+        photo_url="https://inaturalist-open-data.s3.amazonaws.com/photos/1/medium.jpg",
+        photo_attribution="(c) Observer",
+        external_url="https://www.inaturalist.org/observations/1",
+    )
+    await persist_pipeline_state(
+        db,
+        active_alerts=[inat_alert, _make_alert()],
+        updated_briefing_ids=set(),
+        previously_active_ids=frozenset(),
+        now_iso="2026-12-03T14:30:00+00:00",
+    )
+
+    previous = await load_previous_alert_states(db, now_iso="2026-12-03T15:00:00+00:00")
+
+    (carried,) = previous.carry_forward
+    assert carried.alert_id == inat_alert.alert_id
+    assert carried.data_source == "inaturalist"
+    assert carried.taxon_group == "amphibians"
+    assert carried.is_reviewed_valid is True
+    assert carried.is_threatened is True
+    assert carried.global_obs_count == 1200
+    assert carried.first_seen_at == inat_alert.first_seen_at
+    assert carried.last_seen_at == inat_alert.last_seen_at
+    assert carried.confirmation_count == inat_alert.confirmation_count
+    assert carried.photo_url == inat_alert.photo_url
+
+
+async def test_load_skips_old_inactive_rows_and_persist_prunes_them() -> None:
+    db = SqliteD1Database()
+    with db.conn:
+        for alert_id, last_seen in (
+            ("gone:L1", "2026-11-10T10:00:00+00:00"),
+            ("recent:L2", "2026-12-02T10:00:00+00:00"),
+        ):
+            db.conn.execute(
+                """
+                INSERT INTO sightings_alerts (
+                    alert_id, species_code, common_name, scientific_name, hotspot_id,
+                    hotspot_name, ontario_region, lat, lng, last_seen_at, confirmation_count,
+                    refind_probability, trend_direction, last_checked_at, updated_at, is_active
+                ) VALUES (
+                    ?, 'sp', 'Bird', 'Avis', 'L1', 'Park',
+                    'Greater Toronto Area / York Region', 43.6, -79.3, ?, 1, 0.3, 'fading',
+                    ?, ?, 0
+                )
+                """,
+                (alert_id, last_seen, last_seen, last_seen),
+            )
+        db.conn.execute(
+            """
+            INSERT INTO probability_snapshots (
+                alert_id, recorded_at, refind_probability, confirmation_count
+            ) VALUES ('gone:L1', '2026-11-12T00:00:00+00:00', 0.3, 1)
+            """
+        )
+        db.conn.execute(
+            """
+            INSERT INTO ai_briefings (
+                alert_id, headline, odds_rationale, weather_and_habitat_notes,
+                field_considerations, probability_at_generation, model_name, generated_at
+            ) VALUES ('gone:L1', 'h', 'o', 'w', 'f', 0.3, 'm', '2026-11-10T10:00:00+00:00')
+            """
+        )
+
+    previous = await load_previous_alert_states(db, now_iso="2026-12-03T15:00:00+00:00")
+    assert set(previous.states) == {"recent:L2"}
+    assert previous.previously_active_ids == frozenset()
+
+    db.conn.execute("PRAGMA foreign_keys = ON")
+    await persist_pipeline_state(
+        db,
+        active_alerts=[],
+        updated_briefing_ids=set(),
+        previously_active_ids=frozenset(),
+        now_iso="2026-12-03T15:00:00+00:00",
+    )
+
+    remaining = {row[0] for row in db.conn.execute("SELECT alert_id FROM sightings_alerts")}
+    assert remaining == {"recent:L2"}
+    assert db.conn.execute(
+        "SELECT COUNT(*) FROM ai_briefings WHERE alert_id = 'gone:L1'"
+    ).fetchone() == (0,)

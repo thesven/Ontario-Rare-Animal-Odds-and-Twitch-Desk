@@ -376,7 +376,9 @@ def build_inaturalist_query_urls(
     """Build 4 per-taxon Ontario iNaturalist v1 URLs plus 1 threatened-taxa URL.
 
     The threatened query keeps sensitive taxa from being crowded off a per-taxon page
-    by higher-volume common species.
+    by higher-volume common species. Results are ordered by upload time (``created_at``)
+    so each run sees the newest uploads, including late uploads of older sightings;
+    alerts already seen are carried forward from D1 rather than re-fetched.
     """
     ref_utc = now_utc if now_utc is not None else datetime.now(UTC)
     if ref_utc.tzinfo is None:
@@ -386,7 +388,7 @@ def build_inaturalist_query_urls(
     common = (
         f"{base_url}?place_id={place_id}&photos=true&verifiable=true&mappable=true&captive=false"
         f"&rank=species,subspecies,hybrid,complex&d1={d1}&per_page={per_page}"
-        "&order=desc&order_by=observed_on"
+        "&order=desc&order_by=created_at"
     )
     return (
         f"{common}&iconic_taxa=Aves",

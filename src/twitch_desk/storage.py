@@ -4,22 +4,63 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from twitch_desk.config import (
     ALERT_STALE_HOURS,
     MAX_PROBABILITY_HISTORY_POINTS,
+    ONTARIO_REGIONS,
     SNAPSHOT_RETENTION_DAYS,
+    TAXON_GROUPS,
 )
-from twitch_desk.models import BoardAlert, FieldBriefing, ProbabilityPoint
+from twitch_desk.models import (
+    BoardAlert,
+    FieldBriefing,
+    NormalizedObservation,
+    ProbabilityPoint,
+)
 from twitch_desk.scoring import PreviousAlertState
+
+# Estimated D1 rows written per statement, used to track the Workers Free 100K/day budget.
+# An upsert or snapshot insert writes the table row plus one index row; updates and
+# deletes are counted once each because their affected row counts are not known up front.
+_ROWS_PER_ALERT_UPSERT = 2
+_ROWS_PER_SNAPSHOT_INSERT = 2
+_ROWS_PER_OTHER_STATEMENT = 1
+
+AlertFingerprint = tuple[float, str, str, int, int, str, str | None, str, bool]
 
 _LOAD_ALERTS_AND_BRIEFINGS_SQL = """
 SELECT
     s.alert_id,
     s.refind_probability,
     s.is_active,
+    s.species_code,
+    s.common_name,
+    s.scientific_name,
+    s.hotspot_id,
+    s.hotspot_name,
+    s.county_name,
+    s.ontario_region,
+    s.lat,
+    s.lng,
+    s.is_private_location,
+    s.first_seen_at,
+    s.last_seen_at,
+    s.confirmation_count,
+    s.observer_count,
+    s.trend_direction,
+    s.rarity_tier,
+    s.taxon_group,
+    s.data_source,
+    s.is_threatened,
+    s.is_reviewed_valid,
+    s.global_obs_count,
+    s.photo_url,
+    s.photo_attribution,
+    s.external_url,
     b.headline,
     b.odds_rationale,
     b.weather_and_habitat_notes,
@@ -31,6 +72,7 @@ SELECT
 FROM sightings_alerts AS s
 LEFT JOIN ai_briefings AS b
     ON b.alert_id = s.alert_id
+WHERE s.is_active = 1 OR s.last_seen_at >= ?
 """.strip()
 
 _LOAD_RECENT_SNAPSHOTS_SQL = """
@@ -80,9 +122,11 @@ INSERT INTO sightings_alerts (
     photo_url,
     photo_attribution,
     external_url,
+    is_reviewed_valid,
+    global_obs_count,
     is_active
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 ON CONFLICT(alert_id) DO UPDATE SET
     species_code = excluded.species_code,
     common_name = excluded.common_name,
@@ -111,6 +155,8 @@ ON CONFLICT(alert_id) DO UPDATE SET
     photo_url = excluded.photo_url,
     photo_attribution = excluded.photo_attribution,
     external_url = excluded.external_url,
+    is_reviewed_valid = excluded.is_reviewed_valid,
+    global_obs_count = excluded.global_obs_count,
     is_active = 1
 """.strip()
 
@@ -165,6 +211,121 @@ DELETE FROM probability_snapshots
 WHERE recorded_at < ?
 """.strip()
 
+# Long-inactive alerts are deleted (children first, since D1 enforces foreign keys) so
+# the per-run previous-state load and table size stay bounded as iNat adds alerts daily.
+_PRUNE_INACTIVE_ALERT_SNAPSHOTS_SQL = """
+DELETE FROM probability_snapshots
+WHERE alert_id IN (
+    SELECT alert_id FROM sightings_alerts WHERE is_active = 0 AND last_seen_at < ?
+)
+""".strip()
+
+_PRUNE_INACTIVE_ALERT_BRIEFINGS_SQL = """
+DELETE FROM ai_briefings
+WHERE alert_id IN (
+    SELECT alert_id FROM sightings_alerts WHERE is_active = 0 AND last_seen_at < ?
+)
+""".strip()
+
+_PRUNE_INACTIVE_ALERTS_SQL = """
+DELETE FROM sightings_alerts
+WHERE is_active = 0 AND last_seen_at < ?
+""".strip()
+
+
+@dataclass(frozen=True, slots=True)
+class PreviousRunState:
+    """D1 state loaded at the start of a cron run."""
+
+    states: dict[str, PreviousAlertState]
+    previously_active_ids: frozenset[str]
+    carry_forward: tuple[NormalizedObservation, ...] = ()
+    fingerprints: dict[str, AlertFingerprint] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class PersistResult:
+    """Statements sent in the D1 batch and an estimate of the rows they write."""
+
+    statements: int
+    estimated_rows_written: int
+
+
+def _alert_fingerprint(alert: BoardAlert) -> AlertFingerprint:
+    return (
+        float(alert.refind_probability),
+        alert.trend_direction,
+        alert.last_seen_at,
+        int(alert.confirmation_count),
+        int(alert.observer_count),
+        alert.data_source,
+        alert.photo_url,
+        alert.rarity_tier,
+        bool(alert.is_threatened),
+    )
+
+
+def _row_fingerprint(row: Mapping[str, Any]) -> AlertFingerprint | None:
+    try:
+        photo_url = row.get("photo_url")
+        return (
+            float(row["refind_probability"]),
+            str(row.get("trend_direction") or ""),
+            str(row.get("last_seen_at") or ""),
+            int(row.get("confirmation_count") or 0),
+            int(row.get("observer_count") or 0),
+            str(row.get("data_source") or ""),
+            photo_url if isinstance(photo_url, str) else None,
+            str(row.get("rarity_tier") or ""),
+            bool(row.get("is_threatened", 0)),
+        )
+    except KeyError, TypeError, ValueError:
+        return None
+
+
+def _optional_str(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _row_to_inat_observation(row: Mapping[str, Any]) -> NormalizedObservation | None:
+    """Rebuild a stored iNat-only alert as a NormalizedObservation, or None if invalid."""
+    taxon_group = row.get("taxon_group")
+    region = row.get("ontario_region")
+    last_seen_at = row.get("last_seen_at")
+    if taxon_group not in TAXON_GROUPS or region not in ONTARIO_REGIONS:
+        return None
+    if not isinstance(last_seen_at, str) or not last_seen_at:
+        return None
+    try:
+        raw_global = row.get("global_obs_count")
+        return NormalizedObservation(
+            alert_id=str(row["alert_id"]),
+            species_code=str(row["species_code"]),
+            common_name=str(row["common_name"]),
+            scientific_name=str(row["scientific_name"]),
+            hotspot_id=_optional_str(row.get("hotspot_id")),
+            hotspot_name=str(row["hotspot_name"]),
+            county_name=str(row.get("county_name") or ""),
+            ontario_region=region,
+            lat=float(row["lat"]),
+            lng=float(row["lng"]),
+            is_private_location=bool(row.get("is_private_location", 0)),
+            first_seen_at=_optional_str(row.get("first_seen_at")) or last_seen_at,
+            last_seen_at=last_seen_at,
+            confirmation_count=max(1, int(row.get("confirmation_count") or 1)),
+            observer_count=max(1, int(row.get("observer_count") or 1)),
+            is_reviewed_valid=bool(row.get("is_reviewed_valid", 0)),
+            taxon_group=taxon_group,
+            data_source="inaturalist",
+            is_threatened=bool(row.get("is_threatened", 0)),
+            photo_url=_optional_str(row.get("photo_url")),
+            photo_attribution=_optional_str(row.get("photo_attribution")),
+            external_url=_optional_str(row.get("external_url")),
+            global_obs_count=int(raw_global) if raw_global is not None else None,
+        )
+    except KeyError, TypeError, ValueError:
+        return None
+
 
 def _extract_rows(query_result: Any) -> list[dict[str, Any]]:
     """Normalize D1 query results whether returned as dict, JsDict, or stub object."""
@@ -192,13 +353,28 @@ def _extract_rows(query_result: Any) -> list[dict[str, Any]]:
 async def load_previous_alert_states(
     db: Any,
     *,
+    now_iso: str | None = None,
     history_limit: int = MAX_PROBABILITY_HISTORY_POINTS,
-) -> tuple[dict[str, PreviousAlertState], frozenset[str]]:
-    """Load prior alert state, cached briefings, and recent probability history in <= 2 reads."""
-    if db is None:
-        return ({}, frozenset())
+) -> PreviousRunState:
+    """Load prior alert state, cached briefings, and recent probability history in <= 2 reads.
 
-    alerts_res = await db.prepare(_LOAD_ALERTS_AND_BRIEFINGS_SQL).all()
+    Only active alerts and alerts seen within ``ALERT_STALE_HOURS`` of ``now_iso`` are read,
+    so D1 rows read stay bounded. Active iNat-only alerts are also returned as
+    ``carry_forward`` observations, and every loaded row gets a fingerprint so unchanged
+    alerts can skip their writes.
+    """
+    if db is None:
+        return PreviousRunState(states={}, previously_active_ids=frozenset())
+
+    if now_iso is None:
+        recent_cutoff = ""
+    else:
+        now_dt = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+        if now_dt.tzinfo is None:
+            now_dt = now_dt.replace(tzinfo=UTC)
+        recent_cutoff = (now_dt - timedelta(hours=ALERT_STALE_HOURS)).isoformat(timespec="seconds")
+
+    alerts_res = await db.prepare(_LOAD_ALERTS_AND_BRIEFINGS_SQL).bind(recent_cutoff).all()
     snapshots_res = await db.prepare(_LOAD_RECENT_SNAPSHOTS_SQL).bind(history_limit).all()
 
     history_by_alert: dict[str, list[ProbabilityPoint]] = {}
@@ -217,6 +393,8 @@ async def load_previous_alert_states(
 
     states: dict[str, PreviousAlertState] = {}
     previously_active: set[str] = set()
+    carry_forward: list[NormalizedObservation] = []
+    fingerprints: dict[str, AlertFingerprint] = {}
 
     for row in _extract_rows(alerts_res):
         alert_id = row.get("alert_id")
@@ -226,6 +404,14 @@ async def load_previous_alert_states(
 
         if bool(row.get("is_active", 0)):
             previously_active.add(alert_id)
+            if row.get("data_source") == "inaturalist":
+                carried = _row_to_inat_observation(row)
+                if carried is not None:
+                    carry_forward.append(carried)
+
+        fingerprint = _row_fingerprint(row)
+        if fingerprint is not None:
+            fingerprints[alert_id] = fingerprint
 
         headline = row.get("headline")
         cached_briefing: FieldBriefing | None = None
@@ -258,7 +444,12 @@ async def load_previous_alert_states(
             cached_briefing=cached_briefing,
         )
 
-    return (states, frozenset(previously_active))
+    return PreviousRunState(
+        states=states,
+        previously_active_ids=frozenset(previously_active),
+        carry_forward=tuple(carry_forward),
+        fingerprints=fingerprints,
+    )
 
 
 async def persist_pipeline_state(
@@ -269,10 +460,19 @@ async def persist_pipeline_state(
     previously_active_ids: frozenset[str] | set[str],
     now_iso: str,
     retention_days: int = SNAPSHOT_RETENTION_DAYS,
-) -> int:
-    """Persist alert upserts, snapshots, briefings, and pruning in one D1 batch() call."""
+    fingerprints: Mapping[str, AlertFingerprint] | None = None,
+) -> PersistResult:
+    """Persist alert upserts, snapshots, briefings, and pruning in one D1 batch() call.
+
+    An alert that was already active with an identical fingerprint (probability, trend,
+    sighting counts, source, photo, tier) and no new briefing is not rewritten, and a
+    probability snapshot is only recorded when the probability changed. This keeps the cron
+    inside the Workers Free D1 rows-written budget.
+    """
     if db is None:
-        return 0
+        return PersistResult(statements=0, estimated_rows_written=0)
+
+    stored = fingerprints or {}
 
     now_dt = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
     if now_dt.tzinfo is None:
@@ -284,8 +484,16 @@ async def persist_pipeline_state(
     statements: list[Any] = []
     active_ids: set[str] = set()
 
+    estimated_rows = 0
+
     for alert in active_alerts:
         active_ids.add(alert.alert_id)
+        was_active = alert.alert_id in previously_active_ids
+        previous_fingerprint = stored.get(alert.alert_id) if was_active else None
+        has_new_briefing = alert.alert_id in updated_briefing_ids and alert.briefing is not None
+        if previous_fingerprint == _alert_fingerprint(alert) and not has_new_briefing:
+            continue
+
         factors_json = json.dumps([factor.to_dict() for factor in alert.scoring_factors])
         weather_json = json.dumps(alert.weather.to_dict()) if alert.weather is not None else None
 
@@ -319,19 +527,28 @@ async def persist_pipeline_state(
                 alert.photo_url,
                 alert.photo_attribution,
                 alert.external_url,
+                1 if alert.is_reviewed_valid else 0,
+                alert.global_obs_count,
             )
         )
+        estimated_rows += _ROWS_PER_ALERT_UPSERT
 
-        statements.append(
-            db.prepare(_INSERT_SNAPSHOT_SQL).bind(
-                alert.alert_id,
-                now_iso,
-                float(alert.refind_probability),
-                int(alert.confirmation_count),
-            )
+        probability_changed = previous_fingerprint is None or previous_fingerprint[0] != float(
+            alert.refind_probability
         )
+        if probability_changed:
+            statements.append(
+                db.prepare(_INSERT_SNAPSHOT_SQL).bind(
+                    alert.alert_id,
+                    now_iso,
+                    float(alert.refind_probability),
+                    int(alert.confirmation_count),
+                )
+            )
+            estimated_rows += _ROWS_PER_SNAPSHOT_INSERT
 
-        if alert.alert_id in updated_briefing_ids and alert.briefing is not None:
+        if has_new_briefing and alert.briefing is not None:
+            estimated_rows += _ROWS_PER_OTHER_STATEMENT
             statements.append(
                 db.prepare(_UPSERT_BRIEFING_SQL).bind(
                     alert.alert_id,
@@ -346,16 +563,20 @@ async def persist_pipeline_state(
                 )
             )
 
-    statements.append(db.prepare(_DEACTIVATE_STALE_ALERTS_SQL).bind(now_iso, now_iso, stale_cutoff))
+    maintenance: list[Any] = [
+        db.prepare(_DEACTIVATE_STALE_ALERTS_SQL).bind(now_iso, now_iso, stale_cutoff)
+    ]
+    maintenance.extend(
+        db.prepare(_DEACTIVATE_ALERT_BY_ID_SQL).bind(now_iso, now_iso, dropped_id)
+        for dropped_id in sorted(set(previously_active_ids) - active_ids)
+    )
+    maintenance.append(db.prepare(_PRUNE_OLD_SNAPSHOTS_SQL).bind(prune_cutoff))
+    maintenance.append(db.prepare(_PRUNE_INACTIVE_ALERT_SNAPSHOTS_SQL).bind(prune_cutoff))
+    maintenance.append(db.prepare(_PRUNE_INACTIVE_ALERT_BRIEFINGS_SQL).bind(prune_cutoff))
+    maintenance.append(db.prepare(_PRUNE_INACTIVE_ALERTS_SQL).bind(prune_cutoff))
+    statements.extend(maintenance)
+    estimated_rows += _ROWS_PER_OTHER_STATEMENT * len(maintenance)
 
-    for dropped_id in sorted(set(previously_active_ids) - active_ids):
-        statements.append(
-            db.prepare(_DEACTIVATE_ALERT_BY_ID_SQL).bind(now_iso, now_iso, dropped_id)
-        )
+    await db.batch(statements)
 
-    statements.append(db.prepare(_PRUNE_OLD_SNAPSHOTS_SQL).bind(prune_cutoff))
-
-    if statements:
-        await db.batch(statements)
-
-    return len(statements)
+    return PersistResult(statements=len(statements), estimated_rows_written=estimated_rows)
