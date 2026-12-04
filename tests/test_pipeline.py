@@ -158,3 +158,159 @@ def test_build_seed_board_snapshot_from_fixture() -> None:
     assert all(
         alert.briefing is not None and alert.briefing.is_fallback for alert in snapshot.alerts
     )
+
+
+def _inat_row(obs_id: int, *, iconic: str, lat: float, lng: float, observed: str) -> dict[str, Any]:
+    return {
+        "id": obs_id,
+        "quality_grade": "research",
+        "captive": False,
+        "mappable": True,
+        "obscured": False,
+        "geoprivacy": "open",
+        "taxon_geoprivacy": "open",
+        "time_observed_at": observed,
+        "observed_on": observed[:10],
+        "place_guess": "Ontario, Canada",
+        "geojson": {"type": "Point", "coordinates": [lng, lat]},
+        "uri": f"https://www.inaturalist.org/observations/{obs_id}",
+        "user": {"login": f"observer{obs_id}"},
+        "photos": [
+            {
+                "url": f"https://inaturalist-open-data.s3.amazonaws.com/photos/{obs_id}/square.jpg",
+                "attribution": "(c) Observer",
+            }
+        ],
+        "taxon": {
+            "id": 100_000 + obs_id,
+            "name": f"Genus{obs_id} species",
+            "preferred_common_name": f"Species {obs_id}",
+            "iconic_taxon_name": iconic,
+            "rank_level": 10,
+            "threatened": False,
+            "observations_count": 50_000 + obs_id,
+        },
+    }
+
+
+def _make_inat_fetch(rows_by_iconic: dict[str, list[dict[str, Any]]]) -> Any:
+    async def mock_fetch_json(url: str, headers: dict[str, str]) -> Any:
+        if "api.ebird.org" in url:
+            return []
+        if "api.inaturalist.org" in url:
+            if "threatened=true" in url:
+                return {"results": []}
+            iconic = url.split("iconic_taxa=")[1].split("&")[0]
+            return {"results": rows_by_iconic.get(iconic, [])}
+        if "api.open-meteo.com" in url:
+            lat_count = len(url.split("latitude=")[1].split("&")[0].split(","))
+            return [
+                {
+                    "current": {
+                        "temperature_2m": 8.0,
+                        "precipitation": 0.0,
+                        "wind_speed_10m": 10.0,
+                        "wind_direction_10m": 270.0,
+                        "wind_gusts_10m": 15.0,
+                        "weather_code": 1,
+                    }
+                }
+                for _ in range(lat_count)
+            ]
+        raise AssertionError(f"Unexpected GET URL: {url}")
+
+    return mock_fetch_json
+
+
+async def _unused_post_json(
+    url: str, headers: dict[str, str], body: dict[str, Any], timeout: float
+) -> dict[str, Any]:
+    raise AssertionError("OpenAI must not be called without an API key")
+
+
+async def test_inat_alerts_missing_from_next_feed_are_carried_forward_until_stale() -> None:
+    db = _LocalSqliteD1()
+    kv = StubKV()
+    salamander = _inat_row(
+        1, iconic="Amphibia", lat=45.58, lng=-78.37, observed="2026-12-03T12:00:00Z"
+    )
+    lynx = _inat_row(2, iconic="Mammalia", lat=46.30, lng=-79.45, observed="2026-12-03T11:00:00Z")
+    monarch = _inat_row(3, iconic="Insecta", lat=42.05, lng=-82.50, observed="2026-12-03T10:00:00Z")
+
+    async def run(rows: dict[str, list[dict[str, Any]]], now: datetime) -> Any:
+        return await run_ingestion_pipeline(
+            ebird_api_key="ebird-test-key",
+            openai_api_key=None,
+            db=db,
+            board_kv=kv,
+            fetch_json=_make_inat_fetch(rows),
+            post_json=_unused_post_json,
+            now_utc=now,
+        )
+
+    def published_ids() -> set[str]:
+        return {a["alert_id"] for a in json.loads(kv.store[BOARD_SNAPSHOT_KV_KEY])["alerts"]}
+
+    run1 = await run(
+        {"Amphibia": [salamander], "Mammalia": [lynx], "Insecta": [monarch]},
+        datetime(2026, 12, 3, 14, 30, tzinfo=UTC),
+    )
+    assert run1.active_alerts == 3
+    first_ids = published_ids()
+
+    # The next feed page only holds the salamander; the other two are still recent.
+    run2 = await run({"Amphibia": [salamander]}, datetime(2026, 12, 3, 15, 0, tzinfo=UTC))
+    assert run2.active_alerts == 3
+    assert run2.inat_carried_forward == 2
+    assert published_ids() == first_ids
+    active_rows = db.conn.execute(
+        "SELECT COUNT(*) FROM sightings_alerts WHERE is_active = 1"
+    ).fetchone()
+    assert active_rows == (3,)
+
+    # Past ALERT_STALE_HOURS every carried alert retires.
+    run3 = await run({}, datetime(2026, 12, 7, 12, 0, tzinfo=UTC))
+    assert run3.active_alerts == 0
+    assert db.conn.execute(
+        "SELECT COUNT(*) FROM sightings_alerts WHERE is_active = 1"
+    ).fetchone() == (0,)
+
+
+async def test_inat_volume_is_capped_within_free_tier_write_budget() -> None:
+    db = _LocalSqliteD1()
+    kv = StubKV()
+    rows_by_iconic: dict[str, list[dict[str, Any]]] = {}
+    for taxon_idx, iconic in enumerate(("Aves", "Mammalia", "Amphibia", "Insecta")):
+        rows_by_iconic[iconic] = [
+            _inat_row(
+                taxon_idx * 1000 + i + 1,
+                iconic=iconic,
+                lat=43.0 + (i % 20) * 0.1,
+                lng=-80.0 + (i // 20) * 0.1 + taxon_idx * 0.02,
+                observed="2026-12-03T12:00:00Z",
+            )
+            for i in range(200)
+        ]
+
+    async def run(now: datetime) -> Any:
+        return await run_ingestion_pipeline(
+            ebird_api_key="ebird-test-key",
+            openai_api_key=None,
+            db=db,
+            board_kv=kv,
+            fetch_json=_make_inat_fetch(rows_by_iconic),
+            post_json=_unused_post_json,
+            now_utc=now,
+        )
+
+    run1 = await run(datetime(2026, 12, 3, 14, 30, tzinfo=UTC))
+    assert run1.inat_fetched_raw == 800
+    assert run1.active_alerts == 150
+    assert run1.inat_capped == 650
+    assert run1.estimated_rows_written <= 1_000
+
+    run2 = await run(datetime(2026, 12, 3, 15, 0, tzinfo=UTC))
+    assert run2.active_alerts == 150
+    assert run2.estimated_rows_written < run1.estimated_rows_written
+    # Daily projection at 48 cron runs stays under the Workers Free 100K rows/day limit.
+    assert run1.estimated_rows_written * 48 < 100_000

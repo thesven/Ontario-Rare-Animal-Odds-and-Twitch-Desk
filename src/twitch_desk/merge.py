@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
 
-from twitch_desk.config import CROSS_SOURCE_MERGE_RADIUS_KM
+from twitch_desk.config import CROSS_SOURCE_MERGE_RADIUS_KM, MAX_INAT_ALERTS_PER_RUN
 from twitch_desk.models import NormalizedObservation
 
 _EARTH_RADIUS_KM = 6371.0088
@@ -143,3 +145,87 @@ def merge_wildlife_observations(
     merged.sort(key=lambda obs: obs.alert_id)
     merged.sort(key=lambda obs: obs.last_seen_at, reverse=True)
     return (tuple(merged), cross_merged_count)
+
+
+def union_inat_carry_forward(
+    fresh: Sequence[NormalizedObservation],
+    carried: Sequence[NormalizedObservation],
+) -> tuple[NormalizedObservation, ...]:
+    """Combine this run's iNat alerts with still-active ones loaded from D1.
+
+    The iNat feed returns only the newest page per taxon, so an alert missing from it is
+    not gone. Carried alerts absent from the fresh feed are kept as-is (the recency filter
+    retires them after ``ALERT_STALE_HOURS``). On an ``alert_id`` collision the fresh
+    record wins, widened to the earliest ``first_seen_at``; counts take the maximum, which
+    never double-counts observations seen in both runs.
+    """
+    fresh_by_id = {obs.alert_id: obs for obs in fresh}
+    combined: list[NormalizedObservation] = []
+    carried_ids: set[str] = set()
+
+    for old in carried:
+        carried_ids.add(old.alert_id)
+        new = fresh_by_id.get(old.alert_id)
+        if new is None:
+            combined.append(old)
+            continue
+        combined.append(
+            replace(
+                new,
+                first_seen_at=min(new.first_seen_at, old.first_seen_at),
+                last_seen_at=max(new.last_seen_at, old.last_seen_at),
+                confirmation_count=max(new.confirmation_count, old.confirmation_count),
+                observer_count=max(new.observer_count, old.observer_count),
+                is_reviewed_valid=new.is_reviewed_valid or old.is_reviewed_valid,
+                is_threatened=new.is_threatened or old.is_threatened,
+            )
+        )
+
+    combined.extend(obs for obs in fresh if obs.alert_id not in carried_ids)
+    combined.sort(key=lambda obs: obs.alert_id)
+    combined.sort(key=lambda obs: obs.last_seen_at, reverse=True)
+    return tuple(combined)
+
+
+def _inat_priority_key(
+    obs: NormalizedObservation,
+) -> tuple[bool, bool, int, bool, float, int, str]:
+    last_seen = datetime.fromisoformat(obs.last_seen_at.replace("Z", "+00:00"))
+    if last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=UTC)
+    return (
+        not obs.is_threatened,
+        obs.global_obs_count is None,
+        obs.global_obs_count if obs.global_obs_count is not None else 0,
+        not obs.is_reviewed_valid,
+        -last_seen.timestamp(),
+        -obs.confirmation_count,
+        obs.alert_id,
+    )
+
+
+def select_inat_candidates(
+    observations: Sequence[NormalizedObservation],
+    *,
+    limit: int = MAX_INAT_ALERTS_PER_RUN,
+) -> tuple[tuple[NormalizedObservation, ...], int]:
+    """Keep every eBird-backed alert plus the top ``limit`` iNat-only alerts.
+
+    iNat-only alerts rank by threatened status, global rarity (fewer worldwide
+    observations first, unknown last), research grade, recency, then confirmations, with
+    ``alert_id`` as a deterministic tie-break so the kept set does not churn between runs.
+    Returns the kept observations in their input order and how many iNat alerts were cut.
+    """
+    inat_only = [obs for obs in observations if obs.data_source == "inaturalist"]
+    if len(inat_only) <= limit:
+        return (tuple(observations), 0)
+
+    kept_inat_ids = {
+        obs.alert_id for obs in sorted(inat_only, key=_inat_priority_key)[: max(0, limit)]
+    }
+    kept = tuple(
+        obs
+        for obs in observations
+        if obs.data_source != "inaturalist" or obs.alert_id in kept_inat_ids
+    )
+    return (kept, len(inat_only) - len(kept_inat_ids))

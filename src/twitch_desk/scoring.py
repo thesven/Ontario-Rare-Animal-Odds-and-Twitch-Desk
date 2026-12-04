@@ -433,6 +433,8 @@ def score_alert(
         photo_url=observation.photo_url,
         photo_attribution=observation.photo_attribution,
         external_url=observation.external_url,
+        is_reviewed_valid=observation.is_reviewed_valid,
+        global_obs_count=observation.global_obs_count,
     )
 
     return ScoredAlertResult(
