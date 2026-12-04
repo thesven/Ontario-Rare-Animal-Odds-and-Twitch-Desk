@@ -1,8 +1,11 @@
 """Structural contract tests for static frontend assets in public/."""
 
+import json
+import re
 from pathlib import Path
 
 from twitch_desk.config import ONTARIO_REGIONS
+from twitch_desk.regions import ONTARIO_BOUNDS, REGION_BOUNDS
 
 PUBLIC_DIR = Path(__file__).resolve().parent.parent / "public"
 
@@ -20,6 +23,11 @@ def test_index_html_semantic_structure_and_native_dialog() -> None:
     assert "aria-modal" not in html
     assert "onclick=" not in html
     assert 'src="/app.js"' in html
+    assert "maplibre-gl@5.2.0/dist/maplibre-gl.css" in html
+    assert "maplibre-gl@5.2.0/dist/maplibre-gl.js" in html
+    assert "integrity=" in html
+    assert 'id="view-btn-board"' in html
+    assert 'id="view-btn-map"' in html
 
 
 def test_styles_css_modern_dialog_scroll_containment_and_tokens() -> None:
@@ -46,3 +54,18 @@ def test_app_js_covers_all_9_regions_and_modern_apis() -> None:
     assert "America/Toronto" in js
     assert "showModal()" in js
     assert "closedBy" in js
+    assert 'from "/map.js"' in js
+
+
+def test_map_js_bounds_match_python_single_source_of_truth() -> None:
+    map_js = (PUBLIC_DIR / "map.js").read_text(encoding="utf-8")
+
+    ontario_match = re.search(r"export const ONTARIO_BOUNDS = (\[[^\]]+\]);", map_js)
+    assert ontario_match is not None
+    assert tuple(json.loads(ontario_match.group(1))) == ONTARIO_BOUNDS
+
+    region_match = re.search(r"export const REGION_BOUNDS = (\{[\s\S]*?\n\});", map_js)
+    assert region_match is not None
+    raw_obj = re.sub(r",(\s*[}\]])", r"\1", region_match.group(1))
+    parsed_regions = {k: tuple(v) for k, v in json.loads(raw_obj).items()}
+    assert parsed_regions == REGION_BOUNDS

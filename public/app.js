@@ -1,3 +1,5 @@
+import { createOntarioMapController } from "/map.js";
+
 const ONTARIO_TIMEZONE = "America/Toronto";
 
 const FALLBACK_REGIONS = [
@@ -57,6 +59,11 @@ const els = {
   emptyStateTitle: document.getElementById("empty-state-title"),
   emptyStateMessage: document.getElementById("empty-state-message"),
   oddsList: document.getElementById("odds-list"),
+  workspaceGrid: document.getElementById("workspace-grid"),
+  viewBtnBoard: document.getElementById("view-btn-board"),
+  viewBtnMap: document.getElementById("view-btn-map"),
+  mapCanvas: document.getElementById("map-canvas"),
+  mapMeta: document.getElementById("map-meta"),
   dialog: document.getElementById("briefing-dialog"),
   briefingKicker: document.getElementById("briefing-kicker"),
   briefingTitle: document.getElementById("briefing-title"),
@@ -216,6 +223,7 @@ function renderHeaderAndPills() {
     btn.addEventListener("click", () => {
       state.selectedRegion = regionKey;
       renderAll();
+      mapController.focusRegion(regionKey);
     });
     return btn;
   };
@@ -344,6 +352,18 @@ function createAlertCard(alert) {
   const actions = document.createElement("div");
   actions.className = "card-actions";
 
+  const locateBtn = document.createElement("button");
+  locateBtn.type = "button";
+  locateBtn.className = "action-btn";
+  locateBtn.textContent = "Locate";
+  locateBtn.setAttribute("aria-label", `Locate ${alert.common_name} on map`);
+  locateBtn.addEventListener("click", () => {
+    state.selectedAlertId = alert.alert_id;
+    renderBoard();
+    setMobileView("map");
+    mapController.focusAlert(alert);
+  });
+
   const briefingBtn = document.createElement("button");
   briefingBtn.type = "button";
   briefingBtn.className = "action-btn action-btn-primary";
@@ -352,10 +372,11 @@ function createAlertCard(alert) {
   briefingBtn.addEventListener("click", () => {
     state.selectedAlertId = alert.alert_id;
     renderBoard();
+    mapController.setSelectedAlert(alert.alert_id);
     openBriefingDialog(alert);
   });
 
-  actions.appendChild(briefingBtn);
+  actions.append(locateBtn, briefingBtn);
 
   li.append(top, meter, loc, meta, factorsRow, actions);
   return li;
@@ -364,6 +385,8 @@ function createAlertCard(alert) {
 function renderBoard() {
   const filtered = getFilteredAlerts();
   const total = state.snapshot?.alerts?.length ?? 0;
+  mapController.setAlerts(filtered);
+  mapController.setSelectedAlert(state.selectedAlertId);
 
   if (total === 0) {
     els.boardSummary.textContent = state.snapshot?.message ?? "No active alerts cached.";
@@ -461,6 +484,34 @@ function installDialogFallback() {
     pressedOutside = false;
   });
 }
+
+function setMobileView(view) {
+  if (!els.workspaceGrid) return;
+  els.workspaceGrid.dataset.view = view;
+  const isMap = view === "map";
+  els.viewBtnBoard?.setAttribute("aria-pressed", String(!isMap));
+  els.viewBtnMap?.setAttribute("aria-pressed", String(isMap));
+  if (isMap) {
+    requestAnimationFrame(() => mapController.resize());
+  }
+}
+
+const mapController = createOntarioMapController({
+  container: els.mapCanvas,
+  statusEl: els.mapMeta,
+  onSelectAlert: (alertId) => {
+    const match = (state.snapshot?.alerts ?? []).find((item) => item.alert_id === alertId);
+    if (!match) return;
+    state.selectedAlertId = alertId;
+    renderBoard();
+    const card = els.oddsList.querySelector(`[data-alert-id="${CSS.escape(alertId)}"]`);
+    card?.scrollIntoView({ block: "nearest" });
+    openBriefingDialog(match);
+  },
+});
+
+els.viewBtnBoard?.addEventListener("click", () => setMobileView("board"));
+els.viewBtnMap?.addEventListener("click", () => setMobileView("map"));
 
 function renderAll() {
   renderHeaderAndPills();

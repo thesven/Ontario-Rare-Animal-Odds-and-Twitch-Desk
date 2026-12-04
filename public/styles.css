@@ -147,9 +147,31 @@
     color: var(--text-muted);
   }
 
+  .mobile-view-bar {
+    display: none;
+  }
+
   @media (max-width: 900px) {
+    .mobile-view-bar {
+      display: inline-flex;
+      justify-self: start;
+      padding: 0.2rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-inset);
+      gap: 0.2rem;
+    }
+
     .workspace-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .workspace-grid[data-view="board"] .map-column {
+      display: none;
+    }
+
+    .workspace-grid[data-view="map"] .board-column {
+      display: none;
     }
 
     .map-column {
@@ -570,14 +592,72 @@
     background: var(--bg-inset);
   }
 
-  .map-placeholder {
+  .map-placeholder,
+  .map-fallback {
     display: grid;
-    place-items: center;
+    place-content: center;
+    gap: 0.45rem;
     block-size: 100%;
     padding: 1.25rem;
     text-align: center;
     color: var(--text-muted);
     font-size: 0.88rem;
+  }
+
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1rem;
+    padding: 0.55rem 0.85rem;
+    border-block-start: 1px solid var(--border-subtle);
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .legend-dot {
+    inline-size: 0.65rem;
+    block-size: 0.65rem;
+    border-radius: 50%;
+  }
+
+  .legend-mega {
+    background: var(--tier-mega);
+  }
+
+  .legend-irruptive {
+    background: var(--tier-irruptive);
+  }
+
+  .legend-notable {
+    background: var(--tier-notable);
+  }
+
+  .legend-cluster {
+    background: #0ea5e9;
+  }
+
+  .maplibregl-popup-content {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 0.55rem;
+    padding: 0.55rem 0.75rem;
+  }
+
+  .maplibregl-popup-tip {
+    border-top-color: var(--bg-elevated);
+  }
+
+  .map-popup-meta {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin-block-start: 0.15rem;
   }
 
   dialog.briefing-drawer {

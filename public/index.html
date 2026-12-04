@@ -5,7 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <title>Ontario Rare Bird Odds &amp; Twitch Desk · CA-ON</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.css"
+      integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd"
+      crossorigin="anonymous"
+    />
     <link rel="stylesheet" href="/styles.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.js"
+      integrity="sha384-VMpBpZqwtNOdABxFshfUPnyuqncfZtE0j1evmoWakxTDQ+me3EE4G48K/+dSDxSX"
+      crossorigin="anonymous"
+      defer
+    ></script>
   </head>
   <body>
     <a href="#main-heading" class="skip-link visually-hidden">Skip to live odds board</a>
@@ -86,6 +98,15 @@
         </search>
       </section>
 
+      <div class="mobile-view-bar" id="mobile-view-toggle" role="group" aria-label="Switch board or map view">
+        <button type="button" id="view-btn-board" class="toggle-btn" aria-pressed="true">
+          Board
+        </button>
+        <button type="button" id="view-btn-map" class="toggle-btn" aria-pressed="false">
+          Map
+        </button>
+      </div>
+
       <div class="workspace-grid" id="workspace-grid" data-view="board">
         <section class="board-column" aria-labelledby="board-heading">
           <div class="section-bar">
@@ -111,10 +132,16 @@
             <p class="section-meta" id="map-meta">CA-ON · 9 birding corridors</p>
           </div>
           <div id="map-panel" class="map-panel">
-            <div id="map-canvas" class="map-canvas">
+            <div id="map-canvas" class="map-canvas" role="region" aria-label="Interactive Ontario rare bird sightings map">
               <div class="map-placeholder">
-                <p>Interactive Ontario map initializes with geospatial telemetry.</p>
+                <p>Loading Ontario sightings map…</p>
               </div>
+            </div>
+            <div class="map-legend" aria-label="Map marker legend">
+              <span class="legend-item"><span class="legend-dot legend-mega" aria-hidden="true"></span>Mega</span>
+              <span class="legend-item"><span class="legend-dot legend-irruptive" aria-hidden="true"></span>Irruptive</span>
+              <span class="legend-item"><span class="legend-dot legend-notable" aria-hidden="true"></span>Notable</span>
+              <span class="legend-item"><span class="legend-dot legend-cluster" aria-hidden="true"></span>Cluster</span>
             </div>
           </div>
         </aside>

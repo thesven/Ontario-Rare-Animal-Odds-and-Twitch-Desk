@@ -430,7 +430,7 @@ Wire the full `scheduled` cron pipeline (eBird -> Open-Meteo -> D1 state load ->
 - [ ] `scheduled()` completes end-to-end with mocked feeds, writes D1 via `DB.batch`, and writes `board:ca-on:v1` to `BOARD_KV`.
 - [ ] `GET /api/board` hits only `BOARD_KV` (0 D1 queries, 0 OpenAI calls) and supports `ETag` / `304`.
 - [ ] `wrangler.jsonc` enables `observability.logs` and `observability.traces`.
-- [ ] `uv run pywrangler dev` + `curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"` executes cleanly locally.
+- [ ] `uv run pywrangler dev` + `curl "http://localhost:8787/cdn-cgi/local/scheduled"` executes cleanly locally.
 
 #### Verification
 ```bash
@@ -515,7 +515,7 @@ Add the interactive Ontario map synchronized bidirectionally with the Odds Board
      - `<= 5` OpenAI subrequests
      - `<= 4` D1 round-trips (using `DB.batch`)
      - `1` KV `put`
-   - Run full local integration smoke test via `npx wrangler d1 migrations apply DB --local`, `uv run pywrangler dev`, `curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"`, and browser inspection of `http://localhost:8787/`.
+   - Run full local integration smoke test via `npx wrangler d1 migrations apply DB --local`, `uv run pywrangler dev`, `curl "http://localhost:8787/cdn-cgi/local/scheduled"`, and browser inspection of `http://localhost:8787/`.
 
 #### Acceptance Criteria
 - [ ] Map renders Ontario (`CA-ON`) with clustered, tier-colored pins synced bidirectionally with board filters and card selection.
