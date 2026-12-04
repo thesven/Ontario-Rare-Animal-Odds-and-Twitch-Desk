@@ -2,123 +2,183 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
     <title>Ontario Rare Bird Odds &amp; Twitch Desk · CA-ON</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        --bg: #0b1116;
-        --panel: #131c24;
-        --border: #233240;
-        --text: #e6eef5;
-        --muted: #8fa3b5;
-        --accent: #38bdf8;
-        --ok: #34d399;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        line-height: 1.5;
-      }
-      main {
-        max-width: 960px;
-        margin: 0 auto;
-        padding: 2rem 1.25rem;
-      }
-      header {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        border-bottom: 1px solid var(--border);
-        padding-bottom: 1rem;
-        margin-bottom: 1.5rem;
-      }
-      h1 {
-        margin: 0;
-        font-size: 1.4rem;
-        letter-spacing: -0.01em;
-      }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        padding: 0.3rem 0.7rem;
-        border-radius: 999px;
-        border: 1px solid var(--border);
-        background: var(--panel);
-        font-size: 0.85rem;
-        color: var(--muted);
-      }
-      .dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--ok);
-      }
-      .card {
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 0.75rem;
-        padding: 1.25rem;
-      }
-      .muted {
-        color: var(--muted);
-      }
-      code {
-        color: var(--accent);
-      }
-    </style>
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <div>
-          <h1>Ontario Rare Bird Odds &amp; Twitch Desk</h1>
-          <div class="muted">Real-time refind probability &amp; field telemetry · CA-ON</div>
+    <a href="#main-heading" class="skip-link visually-hidden">Skip to live odds board</a>
+
+    <header class="desk-header">
+      <div class="desk-header-inner">
+        <div class="desk-brand">
+          <p class="desk-eyebrow">CA-ON · REAL-TIME FIELD TELEMETRY</p>
+          <h1 id="main-heading" tabindex="-1">Ontario Rare Bird Odds &amp; Twitch Desk</h1>
         </div>
-        <div class="badge" id="health-badge">
-          <span class="dot"></span>
-          <span>Checking edge API…</span>
+
+        <div class="desk-telemetry-bar">
+          <div class="status-pill" id="freshness-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="freshness-text">Syncing snapshot…</span>
+          </div>
+          <div class="status-pill" id="count-pill">
+            <span class="tabular" id="active-count-text">0 alerts</span>
+          </div>
+          <div class="odds-toggle" role="group" aria-label="Odds display format">
+            <button
+              type="button"
+              id="odds-format-pct"
+              class="toggle-btn"
+              aria-pressed="true"
+            >
+              % Probability
+            </button>
+            <button
+              type="button"
+              id="odds-format-american"
+              class="toggle-btn"
+              aria-pressed="false"
+            >
+              American Odds
+            </button>
+          </div>
         </div>
-      </header>
-      <section class="card" id="board-status">
-        <p class="muted">Loading latest board snapshot from <code>/api/board</code>…</p>
+      </div>
+    </header>
+
+    <main class="desk-main">
+      <section class="controls-panel" aria-label="Board filters">
+        <search class="controls-search">
+          <div class="controls-row">
+            <div class="field-group field-group-search">
+              <label for="alert-search" class="field-label">Search species, hotspot, or county</label>
+              <input
+                type="search"
+                id="alert-search"
+                class="text-input"
+                placeholder="e.g. Snowy Owl, Tommy Thompson, Essex…"
+                autocomplete="off"
+              />
+            </div>
+            <div class="field-group field-group-sort">
+              <label for="alert-sort" class="field-label">Sort board</label>
+              <select id="alert-sort" class="select-input">
+                <option value="odds">Highest Odds</option>
+                <option value="risers">Biggest Risers</option>
+                <option value="recent">Most Recent</option>
+                <option value="confirmed">Most Confirmed</option>
+              </select>
+            </div>
+          </div>
+
+          <div
+            class="region-pills"
+            id="region-pills"
+            role="group"
+            aria-label="Filter by Ontario birding corridor"
+          >
+            <button type="button" class="region-pill" data-region="ALL" aria-pressed="true">
+              <span>All Ontario</span>
+              <span class="pill-count tabular">0</span>
+            </button>
+          </div>
+        </search>
       </section>
+
+      <div class="workspace-grid" id="workspace-grid" data-view="board">
+        <section class="board-column" aria-labelledby="board-heading">
+          <div class="section-bar">
+            <h2 id="board-heading" class="section-title">Live Refind Odds Board</h2>
+            <p id="board-summary" class="section-meta" aria-live="polite">
+              Loading Ontario telemetry…
+            </p>
+          </div>
+
+          <div id="empty-state" class="empty-state" hidden>
+            <h3 id="empty-state-title">Quiet Ontario Board</h3>
+            <p id="empty-state-message" class="muted">
+              No active notable bird alerts match the current filter.
+            </p>
+          </div>
+
+          <ol id="odds-list" class="odds-list" role="list"></ol>
+        </section>
+
+        <aside class="map-column" aria-labelledby="map-heading">
+          <div class="section-bar">
+            <h2 id="map-heading" class="section-title">Ontario Sightings Map</h2>
+            <p class="section-meta" id="map-meta">CA-ON · 9 birding corridors</p>
+          </div>
+          <div id="map-panel" class="map-panel">
+            <div id="map-canvas" class="map-canvas">
+              <div class="map-placeholder">
+                <p>Interactive Ontario map initializes with geospatial telemetry.</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
     </main>
-    <script>
-      async function loadDesk() {
-        const badge = document.getElementById("health-badge");
-        const board = document.getElementById("board-status");
 
-        try {
-          const healthRes = await fetch("/api/health");
-          const health = await healthRes.json();
-          badge.querySelector("span:last-child").textContent =
-            `API ${health.status.toUpperCase()} · ${health.region}`;
-        } catch {
-          badge.querySelector("span:last-child").textContent = "API unavailable";
-        }
+    <footer class="desk-footer">
+      <p>
+        Data sourced from eBird (CA-ON Notable) &amp; Open-Meteo. Private-property sightings are
+        rounded to ~1.1 km and redacted for homeowner privacy.
+      </p>
+    </footer>
 
-        try {
-          const boardRes = await fetch("/api/board");
-          const data = await boardRes.json();
-          if (!data.alerts || data.alerts.length === 0) {
-            board.innerHTML = `<p><strong>Quiet Board (${data.region})</strong></p><p class="muted">${data.message}</p>`;
-          } else {
-            board.innerHTML = `<p><strong>${data.alerts.length} active alerts</strong></p>`;
-          }
-        } catch {
-          board.innerHTML = `<p class="muted">Unable to load board snapshot.</p>`;
-        }
-      }
-      loadDesk();
-    </script>
+    <dialog
+      id="briefing-dialog"
+      class="briefing-drawer"
+      closedby="any"
+      aria-labelledby="briefing-title"
+    >
+      <div class="briefing-shell">
+        <div class="briefing-header">
+          <div>
+            <p class="briefing-kicker" id="briefing-kicker">DESK ANALYST BRIEFING</p>
+            <h1 id="briefing-title" class="briefing-title">Species Briefing</h1>
+            <p class="briefing-subtitle" id="briefing-subtitle"></p>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="close-btn" aria-label="Close briefing drawer" autofocus>
+              Close
+            </button>
+          </form>
+        </div>
+
+        <div class="briefing-metrics" id="briefing-metrics"></div>
+
+        <div class="briefing-body">
+          <section class="briefing-block">
+            <h2>Headline Assessment</h2>
+            <p id="briefing-headline" class="briefing-lead"></p>
+          </section>
+
+          <section class="briefing-block">
+            <h2>Odds Rationale</h2>
+            <p id="briefing-rationale"></p>
+          </section>
+
+          <section class="briefing-block">
+            <h2>Weather &amp; Habitat Context</h2>
+            <p id="briefing-weather-summary" class="weather-strip"></p>
+            <p id="briefing-weather-notes"></p>
+          </section>
+
+          <section class="briefing-block">
+            <h2>Field &amp; Ethics Considerations</h2>
+            <p id="briefing-considerations"></p>
+          </section>
+        </div>
+
+        <div class="briefing-footer">
+          <span id="briefing-meta" class="muted tabular"></span>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
   </body>
 </html>
