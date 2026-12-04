@@ -2,16 +2,16 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const BASE_PRIOR_PROB = 0.45;
 
 const TIER_META = {
-  mega: { label: "Mega", icon: "★", color: "#ff4d8d" },
-  irruptive: { label: "Irruptive", icon: "◆", color: "#f9b200" },
-  notable: { label: "Notable", icon: "●", color: "#c084fc" },
+  mega: { label: "Mega", icon: "★", color: "#e06377" },
+  irruptive: { label: "Irruptive", icon: "◆", color: "#d9ae5f" },
+  notable: { label: "Notable", icon: "●", color: "#a996d4" },
 };
 
 const TREND_COLORS = {
-  rising: "#00dc7d",
-  fading: "#ff5c5c",
-  new: "#f9b200",
-  steady: "#c084fc",
+  rising: "#4ec994",
+  fading: "#de736b",
+  new: "#d4af64",
+  steady: "#a996d4",
 };
 
 export const ODDS_BANDS = [
@@ -343,8 +343,8 @@ export function renderOddsHistogram(
   const defs = svgEl("defs");
   const grad = svgEl("linearGradient", { id: "hrb-bar-grad", x1: "0", y1: "0", x2: "0", y2: "1" });
   grad.append(
-    svgEl("stop", { offset: "0%", "stop-color": "#f9b200" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#6b1153" }),
+    svgEl("stop", { offset: "0%", "stop-color": "#d4af64" }),
+    svgEl("stop", { offset: "100%", "stop-color": "#5c2854" }),
   );
   const activeGrad = svgEl("linearGradient", {
     id: "hrb-bar-active",
@@ -354,8 +354,8 @@ export function renderOddsHistogram(
     y2: "1",
   });
   activeGrad.append(
-    svgEl("stop", { offset: "0%", "stop-color": "#ffd147" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#f9b200" }),
+    svgEl("stop", { offset: "0%", "stop-color": "#e6c98a" }),
+    svgEl("stop", { offset: "100%", "stop-color": "#b89146" }),
   );
   defs.append(grad, activeGrad);
   svg.appendChild(defs);
@@ -367,7 +367,7 @@ export function renderOddsHistogram(
       y1: svgHeight - padBottom,
       x2: svgWidth - padRight,
       y2: svgHeight - padBottom,
-      stroke: "#382350",
+      stroke: "#282434",
       "stroke-width": 1,
     }),
   );
@@ -386,9 +386,9 @@ export function renderOddsHistogram(
       width: barWidth.toFixed(1),
       height: rawHeight.toFixed(1),
       rx: 4,
-      fill: count === 0 ? "#241634" : isActive ? "url(#hrb-bar-active)" : "url(#hrb-bar-grad)",
+      fill: count === 0 ? "#1e1c28" : isActive ? "url(#hrb-bar-active)" : "url(#hrb-bar-grad)",
       opacity: isDimmed ? "0.42" : "1",
-      stroke: isActive ? "#ffd147" : "none",
+      stroke: isActive ? "#e6c98a" : "none",
       "stroke-width": isActive ? "1.5" : "0",
     });
     svg.appendChild(rect);
@@ -397,7 +397,7 @@ export function renderOddsHistogram(
       x: centerX.toFixed(1),
       y: Math.max(12, barY - 5).toFixed(1),
       "text-anchor": "middle",
-      fill: isActive ? "#ffd147" : "#d4c7e3",
+      fill: isActive ? "#e6c98a" : "#c7c1d1",
       "font-size": "10.5",
       "font-weight": "700",
     });
@@ -408,7 +408,7 @@ export function renderOddsHistogram(
       x: centerX.toFixed(1),
       y: svgHeight - 6,
       "text-anchor": "middle",
-      fill: isActive ? "#ffd147" : "#a896bd",
+      fill: isActive ? "#e6c98a" : "#968fa3",
       "font-size": "10",
       "font-weight": isActive ? "700" : "500",
     });
@@ -545,7 +545,7 @@ export function renderDecayScatterPlot(
         y1: y.toFixed(1),
         x2: svgWidth - padRight,
         y2: y.toFixed(1),
-        stroke: "#2d1c42",
+        stroke: "#221f2d",
         "stroke-width": 1,
       }),
     );
@@ -553,7 +553,7 @@ export function renderDecayScatterPlot(
       x: padLeft - 5,
       y: (y + 3).toFixed(1),
       "text-anchor": "end",
-      fill: "#a896bd",
+      fill: "#968fa3",
       "font-size": "9.5",
     });
     lbl.textContent = `${Math.round(pct * 100)}%`;
@@ -569,7 +569,7 @@ export function renderDecayScatterPlot(
         y1: padTop,
         x2: x.toFixed(1),
         y2: svgHeight - padBottom,
-        stroke: "#241634",
+        stroke: "#1c1a25",
         "stroke-width": 1,
       }),
     );
@@ -577,7 +577,7 @@ export function renderDecayScatterPlot(
       x: x.toFixed(1),
       y: svgHeight - 7,
       "text-anchor": hr === 72 ? "end" : hr === 0 ? "start" : "middle",
-      fill: "#a896bd",
+      fill: "#968fa3",
       "font-size": "9.5",
     });
     lbl.textContent = `${hr}h`;
@@ -600,7 +600,7 @@ export function renderDecayScatterPlot(
   svg.appendChild(
     svgEl("polyline", {
       fill: "none",
-      stroke: "#6e4d94",
+      stroke: "#5a526c",
       "stroke-width": "1.5",
       "stroke-dasharray": "4 3",
       points: decaySteps
@@ -635,8 +635,8 @@ export function renderDecayScatterPlot(
           cx: cx.toFixed(1),
           cy: cy.toFixed(1),
           r: "8",
-          fill: "rgba(249, 178, 0, 0.25)",
-          stroke: "#f9b200",
+          fill: "rgba(212, 175, 100, 0.22)",
+          stroke: "#d4af64",
           "stroke-width": "1.5",
         }),
       );
@@ -647,7 +647,7 @@ export function renderDecayScatterPlot(
       cy: cy.toFixed(1),
       r: isSelected ? "4.8" : alert.rarity_tier === "notable" ? "3.2" : "4.2",
       fill: tierInfo.color,
-      stroke: "#110918",
+      stroke: "#0d0c11",
       "stroke-width": "1",
       opacity: isSelected ? "1" : "0.88",
       class: "scatter-point",
@@ -710,7 +710,7 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
       y1: priorY,
       x2: width - 3,
       y2: priorY,
-      stroke: "#4c326a",
+      stroke: "#3c364d",
       "stroke-width": 1,
       "stroke-dasharray": "2 2",
     }),
@@ -739,7 +739,7 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
     svgEl("polygon", {
       points: areaPoints,
       fill: strokeColor,
-      "fill-opacity": "0.14",
+      "fill-opacity": "0.12",
     }),
   );
 
@@ -761,7 +761,7 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
       cy: last.y,
       r: "3",
       fill: strokeColor,
-      stroke: "#110918",
+      stroke: "#0d0c11",
       "stroke-width": "1",
     }),
   );
@@ -878,7 +878,7 @@ export function renderBriefingHistoryChart(container, alert) {
         y1: y.toFixed(1),
         x2: svgWidth - padRight,
         y2: y.toFixed(1),
-        stroke: "#2d1c42",
+        stroke: "#221f2d",
         "stroke-width": 1,
       }),
     );
@@ -886,7 +886,7 @@ export function renderBriefingHistoryChart(container, alert) {
       x: padLeft - 5,
       y: (y + 3).toFixed(1),
       "text-anchor": "end",
-      fill: "#a896bd",
+      fill: "#968fa3",
       "font-size": "9.5",
     });
     lbl.textContent = `${Math.round(refProb * 100)}%`;
@@ -901,7 +901,7 @@ export function renderBriefingHistoryChart(container, alert) {
       y1: priorY.toFixed(1),
       x2: svgWidth - padRight,
       y2: priorY.toFixed(1),
-      stroke: "#6e4d94",
+      stroke: "#5a526c",
       "stroke-width": 1,
       "stroke-dasharray": "4 3",
     }),
@@ -927,16 +927,16 @@ export function renderBriefingHistoryChart(container, alert) {
   svg.appendChild(
     svgEl("polygon", {
       points: areaPts,
-      fill: "#f9b200",
-      "fill-opacity": "0.14",
+      fill: "#d4af64",
+      "fill-opacity": "0.11",
     }),
   );
 
   svg.appendChild(
     svgEl("polyline", {
       fill: "none",
-      stroke: "#f9b200",
-      "stroke-width": "2.4",
+      stroke: "#d4af64",
+      "stroke-width": "2.2",
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
       points: coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" "),
@@ -950,8 +950,8 @@ export function renderBriefingHistoryChart(container, alert) {
         cx: coords[i].x.toFixed(1),
         cy: coords[i].y.toFixed(1),
         r: isLast ? "4.2" : "2.6",
-        fill: isLast ? "#ffd147" : "#c084fc",
-        stroke: "#110918",
+        fill: isLast ? "#e6c98a" : "#a996d4",
+        stroke: "#0d0c11",
         "stroke-width": "1.2",
       }),
     );
@@ -962,7 +962,7 @@ export function renderBriefingHistoryChart(container, alert) {
     x: padLeft,
     y: svgHeight - 5,
     "text-anchor": "start",
-    fill: "#a896bd",
+    fill: "#968fa3",
     "font-size": "9.5",
   });
   startTxt.textContent = formatShortEt(rawHistory[0].recorded_at);
@@ -970,7 +970,7 @@ export function renderBriefingHistoryChart(container, alert) {
     x: svgWidth - padRight,
     y: svgHeight - 5,
     "text-anchor": "end",
-    fill: "#d4c7e3",
+    fill: "#c7c1d1",
     "font-size": "9.5",
   });
   endTxt.textContent =
@@ -1022,8 +1022,8 @@ export function renderWeatherTelemetryViz(container, weather) {
       cx: 44,
       cy: 44,
       r: 36,
-      fill: "#140b1d",
-      stroke: "#6e4d94",
+      fill: "#100f15",
+      stroke: "#5a526c",
       "stroke-width": "1.5",
     }),
   );
@@ -1038,7 +1038,7 @@ export function renderWeatherTelemetryViz(container, weather) {
       x,
       y,
       "text-anchor": "middle",
-      fill: label === "N" ? "#f9b200" : "#a896bd",
+      fill: label === "N" ? "#d4af64" : "#968fa3",
       "font-size": "9",
       "font-weight": "700",
     });
@@ -1052,13 +1052,13 @@ export function renderWeatherTelemetryViz(container, weather) {
   needleGroup.appendChild(
     svgEl("polygon", {
       points: "44,21 49,44 44,40 39,44",
-      fill: "#f9b200",
+      fill: "#d4af64",
     }),
   );
   needleGroup.appendChild(
     svgEl("polygon", {
       points: "44,67 48,44 44,48 40,44",
-      fill: "#6e4d94",
+      fill: "#5a526c",
     }),
   );
   needleGroup.appendChild(
@@ -1066,7 +1066,7 @@ export function renderWeatherTelemetryViz(container, weather) {
       cx: 44,
       cy: 44,
       r: 3.5,
-      fill: "#f9f6fc",
+      fill: "#f4f1ea",
     }),
   );
   compassSvg.appendChild(needleGroup);

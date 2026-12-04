@@ -21,7 +21,7 @@ const FALLBACK_DARK_STYLE = {
     {
       id: "background",
       type: "background",
-      paint: { "background-color": "#110918" },
+      paint: { "background-color": "#0d0c11" },
     },
   ],
 };
@@ -170,15 +170,15 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
         "circle-color": [
           "step",
           ["get", "point_count"],
-          "#3b1554",
+          "#2a1d33",
           5,
-          "#6b1153",
+          "#4e1d46",
           15,
-          "#9b26b6",
+          "#75356c",
         ],
         "circle-radius": ["step", ["get", "point_count"], 16, 5, 20, 15, 25],
-        "circle-stroke-width": 2,
-        "circle-stroke-color": "#f9b200",
+        "circle-stroke-width": 1.5,
+        "circle-stroke-color": "#d4af64",
       },
     });
 
@@ -192,7 +192,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
         "text-size": 12,
       },
       paint: {
-        "text-color": "#ffffff",
+        "text-color": "#f4f1ea",
       },
     });
 
@@ -202,10 +202,10 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       source: SOURCE_ID,
       filter: ["==", ["get", "alert_id"], selectedAlertId || ""],
       paint: {
-        "circle-color": "rgba(249, 178, 0, 0.28)",
+        "circle-color": "rgba(212, 175, 100, 0.24)",
         "circle-radius": 15,
         "circle-stroke-width": 2,
-        "circle-stroke-color": "#f9b200",
+        "circle-stroke-color": "#d4af64",
       },
     });
 
@@ -219,10 +219,10 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
           "match",
           ["get", "rarity_tier"],
           "mega",
-          "#ff4d8d",
+          "#e06377",
           "irruptive",
-          "#f9b200",
-          "#c084fc",
+          "#d9ae5f",
+          "#a996d4",
         ],
         "circle-radius": [
           "interpolate",
@@ -234,7 +234,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
           10,
         ],
         "circle-stroke-width": 2,
-        "circle-stroke-color": "#110918",
+        "circle-stroke-color": "#0d0c11",
       },
     });
   };
