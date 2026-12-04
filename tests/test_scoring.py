@@ -1,5 +1,6 @@
 """Unit tests for deterministic refind probability scoring and briefing gating."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -181,6 +182,18 @@ def test_rarity_tier_classification() -> None:
     assert classify_rarity_tier(unreviewed_mega) == "notable"
     assert classify_rarity_tier(high_conf_notable) == "mega"
     assert classify_rarity_tier(standard_notable) == "notable"
+
+
+def test_rarity_tier_ignores_confirmation_volume_for_inat_only_alerts() -> None:
+    common_inat = replace(
+        _make_obs(species_code="inat-6930", confirmation_count=6, is_reviewed_valid=False),
+        data_source="inaturalist",
+        taxon_group="birds",
+    )
+    merged = replace(common_inat, data_source="ebird+inat")
+
+    assert classify_rarity_tier(common_inat) == "notable"
+    assert classify_rarity_tier(merged) == "mega"
 
 
 def test_trend_and_briefing_event_gate() -> None:

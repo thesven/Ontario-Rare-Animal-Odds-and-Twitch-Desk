@@ -19,6 +19,7 @@ def _obs(
     photo_url: str | None = None,
     external_url: str | None = None,
     is_threatened: bool = False,
+    is_reviewed_valid: bool = True,
 ) -> NormalizedObservation:
     return NormalizedObservation(
         alert_id=alert_id,
@@ -36,7 +37,7 @@ def _obs(
         last_seen_at=last_seen,
         confirmation_count=2,
         observer_count=1,
-        is_reviewed_valid=True,
+        is_reviewed_valid=is_reviewed_valid,
         taxon_group=taxon_group,  # type: ignore[arg-type]
         data_source=data_source,  # type: ignore[arg-type]
         is_threatened=is_threatened,
@@ -50,6 +51,8 @@ def test_canonical_binomial_and_haversine() -> None:
     assert canonical_binomial("Passerella iliaca iliaca") == "passerella iliaca"
     assert canonical_binomial("Bubo scandiacus") == "bubo scandiacus"
     assert canonical_binomial("Bubo") == ""
+    assert canonical_binomial("Anas platyrhynchos \u00d7 rubripes") == ""
+    assert canonical_binomial("Anas platyrhynchos x rubripes") == ""
     assert haversine_km(43.6215, -79.3365, 43.6250, -79.3340) < 0.6
 
 
@@ -119,3 +122,34 @@ def test_merge_combines_nearby_open_birds_and_preserves_standalone_taxa() -> Non
     assert "inat:20045:obs:43.6:-79.3" in by_id
     assert "inat:20045:44.00:-79.00" in by_id
     assert by_id["inat:26790:45.58:-78.37"].taxon_group == "amphibians"
+
+
+def test_merge_with_needs_id_match_keeps_ebird_source_label() -> None:
+    eb_bird = _obs(
+        alert_id="snwowl1:L1",
+        sci_name="Bubo scandiacus",
+        lat=43.6215,
+        lng=-79.3365,
+        external_url="https://ebird.org/hotspot/L1",
+        is_reviewed_valid=False,
+    )
+    inat_needs_id = _obs(
+        alert_id="inat:20045:43.62:-79.34",
+        sci_name="Bubo scandiacus",
+        lat=43.6240,
+        lng=-79.3350,
+        data_source="inaturalist",
+        photo_url="https://inaturalist-open-data.s3.amazonaws.com/photos/9/medium.jpg",
+        external_url="https://www.inaturalist.org/observations/999",
+        is_reviewed_valid=False,
+    )
+
+    merged, count = merge_wildlife_observations([eb_bird], [inat_needs_id], radius_km=1.0)
+
+    assert count == 1
+    (combined,) = merged
+    assert combined.data_source == "ebird"
+    assert combined.is_reviewed_valid is False
+    assert combined.confirmation_count == 4
+    assert combined.photo_url == inat_needs_id.photo_url
+    assert combined.external_url == "https://ebird.org/hotspot/L1"

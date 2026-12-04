@@ -9,12 +9,17 @@ from twitch_desk.config import CROSS_SOURCE_MERGE_RADIUS_KM
 from twitch_desk.models import NormalizedObservation
 
 _EARTH_RADIUS_KM = 6371.0088
+_HYBRID_SIGN = "\u00d7"
 
 
 def canonical_binomial(scientific_name: str) -> str:
-    """Normalize a binomial or trinomial scientific name to lowercase genus + species."""
+    """Normalize a binomial or trinomial scientific name to lowercase genus + species.
+
+    Hybrid names (``Anas platyrhynchos x rubripes``, written with ``x`` or the U+00D7
+    sign) return an empty key so they never merge into either parent species.
+    """
     parts = scientific_name.strip().lower().split()
-    if len(parts) < 2:
+    if len(parts) < 2 or any(part == "x" or _HYBRID_SIGN in part for part in parts):
         return ""
     return f"{parts[0]} {parts[1]}"
 
@@ -74,13 +79,21 @@ def merge_wildlife_observations(
         observer_count = eb.observer_count + sum(m.observer_count for m in matches)
         is_reviewed_valid = eb.is_reviewed_valid or any(m.is_reviewed_valid for m in matches)
         is_threatened = eb.is_threatened or any(m.is_threatened for m in matches)
+        # Only a research-grade iNat match counts as independent verification; Needs-ID
+        # matches still contribute confirmations and photos but keep the eBird source label.
+        research_grade_matches = [m for m in matches if m.is_reviewed_valid]
+        is_dual_verified = bool(research_grade_matches)
 
         freshest_with_photo = max(
             (m for m in matches if m.photo_url is not None),
             key=lambda m: m.last_seen_at,
             default=None,
         )
-        freshest_match = max(matches, key=lambda m: m.last_seen_at)
+        freshest_verified_match = max(
+            research_grade_matches,
+            key=lambda m: m.last_seen_at,
+            default=None,
+        )
 
         merged.append(
             NormalizedObservation(
@@ -102,7 +115,7 @@ def merge_wildlife_observations(
                 is_reviewed_valid=is_reviewed_valid,
                 how_many=eb.how_many,
                 taxon_group="birds",
-                data_source="ebird+inat",
+                data_source="ebird+inat" if is_dual_verified else "ebird",
                 is_threatened=is_threatened,
                 photo_url=(
                     freshest_with_photo.photo_url
@@ -114,8 +127,12 @@ def merge_wildlife_observations(
                     if freshest_with_photo is not None
                     else eb.photo_attribution
                 ),
-                external_url=freshest_match.external_url or eb.external_url,
-                global_obs_count=freshest_match.global_obs_count,
+                external_url=(
+                    (freshest_verified_match.external_url or eb.external_url)
+                    if freshest_verified_match is not None
+                    else eb.external_url
+                ),
+                global_obs_count=max(matches, key=lambda m: m.last_seen_at).global_obs_count,
             )
         )
 

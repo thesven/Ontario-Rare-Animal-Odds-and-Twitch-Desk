@@ -120,7 +120,9 @@ def classify_rarity_tier(observation: NormalizedObservation) -> RarityTier:
         return "irruptive"
     if (
         observation.is_threatened
-        or observation.confirmation_count >= 5
+        # Confirmation volume signals rarity only for eBird notable-list alerts; iNat
+        # ingests every photo-backed sighting, so 5 photos of a common species is not MEGA.
+        or (observation.confirmation_count >= 5 and observation.data_source != "inaturalist")
         or (
             code in MEGA_SPECIES_CODES
             and (observation.is_reviewed_valid or observation.confirmation_count >= 2)
