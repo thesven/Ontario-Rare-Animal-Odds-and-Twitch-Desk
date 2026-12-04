@@ -34,6 +34,7 @@ from twitch_desk.config import (
     OPENAI_RESPONSES_URL,
     OPENAI_TIMEOUT_SECONDS,
     REGION_CODE,
+    SNAPSHOT_RETENTION_DAYS,
     TREND_DELTA_THRESHOLD,
     WEATHER_GRID_PRECISION,
     WEATHER_MAX_GRID_CELLS,
@@ -59,6 +60,11 @@ from twitch_desk.models import (
     TrendDirection,
     WeatherContext,
 )
+from twitch_desk.pipeline import (
+    PipelineRunResult,
+    build_seed_board_snapshot,
+    run_ingestion_pipeline,
+)
 from twitch_desk.regions import (
     ONTARIO_BOUNDS,
     REGION_BOUNDS,
@@ -77,6 +83,10 @@ from twitch_desk.scoring import (
     score_alert,
     score_observations_batch,
     should_generate_briefing,
+)
+from twitch_desk.storage import (
+    load_previous_alert_states,
+    persist_pipeline_state,
 )
 from twitch_desk.weather import (
     CARDINAL_DIRECTIONS,
@@ -118,6 +128,7 @@ __all__ = [
     "OPEN_METEO_FORECAST_URL",
     "REGION_BOUNDS",
     "REGION_CODE",
+    "SNAPSHOT_RETENTION_DAYS",
     "TREND_DELTA_THRESHOLD",
     "WEATHER_GRID_PRECISION",
     "WEATHER_MAX_GRID_CELLS",
@@ -131,6 +142,7 @@ __all__ = [
     "FetchJsonCallable",
     "FieldBriefing",
     "NormalizedObservation",
+    "PipelineRunResult",
     "PostJsonCallable",
     "PreviousAlertState",
     "ProbabilityPoint",
@@ -145,6 +157,7 @@ __all__ = [
     "build_fallback_briefing",
     "build_open_meteo_url",
     "build_openai_responses_payload",
+    "build_seed_board_snapshot",
     "classify_ontario_region",
     "classify_rarity_tier",
     "classify_region_by_coords",
@@ -157,12 +170,15 @@ __all__ = [
     "fetch_weather_for_grid_cells",
     "fetch_weather_for_observations",
     "generate_field_briefing",
+    "load_previous_alert_states",
     "normalize_ebird_observations",
     "parse_ebird_obs_dt",
     "parse_open_meteo_payload",
+    "persist_pipeline_state",
     "probability_to_american_odds",
     "quantize_weather_grid",
     "resolve_county_name",
+    "run_ingestion_pipeline",
     "score_alert",
     "score_observations_batch",
     "select_briefing_candidates",

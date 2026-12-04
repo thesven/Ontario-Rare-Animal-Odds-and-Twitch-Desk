@@ -26,6 +26,18 @@
   },
   "vars": {
     "REGION_CODE": "CA-ON",
-    "PROBABILITY_SHIFT_THRESHOLD": "0.15"
+    "PROBABILITY_SHIFT_THRESHOLD": "0.15",
+    "OPENAI_MODEL": "gpt-4.1-mini"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
   }
 }

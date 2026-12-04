@@ -1,0 +1,245 @@
+"""Scheduled CA-ON ingestion, scoring, briefing enrichment, D1 persistence, and KV publish."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from twitch_desk.briefing import (
+    PostJsonCallable,
+    build_fallback_briefing,
+    enrich_alerts_with_briefings,
+)
+from twitch_desk.config import (
+    ALERT_STALE_HOURS,
+    BOARD_SNAPSHOT_KV_KEY,
+    DEFAULT_PROBABILITY_SHIFT_THRESHOLD,
+    EBIRD_NOTABLE_URL,
+    MAX_BRIEFINGS_PER_RUN,
+    OPEN_METEO_FORECAST_URL,
+    OPENAI_MODEL,
+    OPENAI_RESPONSES_URL,
+    OPENAI_TIMEOUT_SECONDS,
+    REGION_CODE,
+    SNAPSHOT_RETENTION_DAYS,
+    WEATHER_MAX_GRID_CELLS,
+)
+from twitch_desk.ebird import (
+    FetchJsonCallable,
+    fetch_ontario_notable_observations,
+    normalize_ebird_observations,
+)
+from twitch_desk.models import BoardAlert, BoardSnapshot, NormalizedObservation, WeatherContext
+from twitch_desk.scoring import score_observations_batch
+from twitch_desk.storage import load_previous_alert_states, persist_pipeline_state
+from twitch_desk.weather import fetch_weather_for_observations
+
+
+@dataclass(frozen=True, slots=True)
+class PipelineRunResult:
+    """Telemetry and published BoardSnapshot produced by one scheduled ingestion run."""
+
+    fetched_raw: int
+    skipped_malformed: int
+    active_alerts: int
+    openai_calls: int
+    fallback_briefings: int
+    cached_briefings: int
+    d1_statements: int
+    duration_ms: int
+    snapshot: BoardSnapshot
+
+
+def _normalize_now_utc(now_utc: datetime | None) -> datetime:
+    if now_utc is None:
+        return datetime.now(UTC)
+    if now_utc.tzinfo is None:
+        return now_utc.replace(tzinfo=UTC)
+    return now_utc.astimezone(UTC)
+
+
+def _filter_recent_observations(
+    observations: Sequence[NormalizedObservation],
+    *,
+    now_dt: datetime,
+) -> list[NormalizedObservation]:
+    cutoff = now_dt - timedelta(hours=ALERT_STALE_HOURS)
+    recent: list[NormalizedObservation] = []
+    for obs in observations:
+        last_dt = datetime.fromisoformat(obs.last_seen_at.replace("Z", "+00:00"))
+        if last_dt.tzinfo is None:
+            last_dt = last_dt.replace(tzinfo=UTC)
+        if last_dt >= cutoff:
+            recent.append(obs)
+    return recent
+
+
+def _build_snapshot_message(active_count: int) -> str:
+    if active_count == 0:
+        return "No active notable bird alerts in Ontario over the past 72h."
+    noun = "alert" if active_count == 1 else "alerts"
+    return f"{active_count} active notable {noun} across Ontario."
+
+
+async def run_ingestion_pipeline(
+    *,
+    ebird_api_key: str,
+    openai_api_key: str | None,
+    db: Any,
+    board_kv: Any,
+    fetch_json: FetchJsonCallable,
+    post_json: PostJsonCallable,
+    now_utc: datetime | None = None,
+    ebird_url: str = EBIRD_NOTABLE_URL,
+    weather_url: str = OPEN_METEO_FORECAST_URL,
+    openai_url: str = OPENAI_RESPONSES_URL,
+    openai_model: str = OPENAI_MODEL,
+    shift_threshold: float = DEFAULT_PROBABILITY_SHIFT_THRESHOLD,
+    max_briefings_per_run: int = MAX_BRIEFINGS_PER_RUN,
+    openai_timeout_seconds: float = OPENAI_TIMEOUT_SECONDS,
+    weather_max_cells: int = WEATHER_MAX_GRID_CELLS,
+    retention_days: int = SNAPSHOT_RETENTION_DAYS,
+) -> PipelineRunResult:
+    """Execute one full cron ingestion, scoring, AI briefing, D1 batch, and KV publish cycle."""
+    started = time.monotonic()
+    now_dt = _normalize_now_utc(now_utc)
+    now_iso = now_dt.isoformat(timespec="seconds")
+
+    ingest_result = await fetch_ontario_notable_observations(
+        ebird_api_key,
+        fetch_json,
+        url=ebird_url,
+    )
+    recent_observations = _filter_recent_observations(ingest_result.observations, now_dt=now_dt)
+
+    weather_by_alert = await fetch_weather_for_observations(
+        recent_observations,
+        fetch_json,
+        max_cells=weather_max_cells,
+        base_url=weather_url,
+    )
+
+    previous_by_alert, previously_active_ids = await load_previous_alert_states(db)
+
+    scored_results, ranked_alerts = score_observations_batch(
+        recent_observations,
+        now_utc=now_dt,
+        weather_by_alert=weather_by_alert,
+        previous_by_alert=previous_by_alert,
+        shift_threshold=shift_threshold,
+    )
+
+    needs_briefing_ids = {
+        result.alert.alert_id
+        for result in scored_results
+        if result.is_active and result.alert is not None and result.needs_briefing
+    }
+
+    briefing_result = await enrich_alerts_with_briefings(
+        ranked_alerts,
+        needs_briefing_ids=needs_briefing_ids,
+        api_key=openai_api_key,
+        post_json=post_json,
+        generated_at=now_iso,
+        model_name=openai_model,
+        url=openai_url,
+        timeout_seconds=openai_timeout_seconds,
+        max_calls=max_briefings_per_run,
+    )
+
+    d1_statements = await persist_pipeline_state(
+        db,
+        active_alerts=briefing_result.alerts,
+        updated_briefing_ids=briefing_result.updated_alert_ids,
+        previously_active_ids=previously_active_ids,
+        now_iso=now_iso,
+        retention_days=retention_days,
+    )
+
+    active_count = len(briefing_result.alerts)
+    snapshot = BoardSnapshot(
+        generated_at=now_iso,
+        status="live" if active_count > 0 else "quiet",
+        message=_build_snapshot_message(active_count),
+        alerts=briefing_result.alerts,
+        region=REGION_CODE,
+    )
+
+    if board_kv is not None:
+        await board_kv.put(BOARD_SNAPSHOT_KV_KEY, snapshot.to_json())
+
+    duration_ms = max(0, round((time.monotonic() - started) * 1000))
+    return PipelineRunResult(
+        fetched_raw=ingest_result.raw_count,
+        skipped_malformed=ingest_result.skipped_count,
+        active_alerts=active_count,
+        openai_calls=briefing_result.openai_calls,
+        fallback_briefings=briefing_result.fallback_briefings,
+        cached_briefings=briefing_result.cached_briefings,
+        d1_statements=d1_statements,
+        duration_ms=duration_ms,
+        snapshot=snapshot,
+    )
+
+
+def build_seed_board_snapshot(
+    raw_ebird_records: Sequence[Mapping[str, Any]],
+    *,
+    now_utc: datetime | None = None,
+    weather_by_alert: Mapping[str, WeatherContext] | None = None,
+) -> BoardSnapshot:
+    """Build a deterministic offline BoardSnapshot from fixture records for local dev."""
+    now_dt = _normalize_now_utc(now_utc)
+    now_iso = now_dt.isoformat(timespec="seconds")
+
+    ingest_result = normalize_ebird_observations(raw_ebird_records)
+    recent_observations = _filter_recent_observations(ingest_result.observations, now_dt=now_dt)
+    _, ranked_alerts = score_observations_batch(
+        recent_observations,
+        now_utc=now_dt,
+        weather_by_alert=weather_by_alert,
+    )
+
+    seeded_alerts: list[BoardAlert] = []
+    for alert in ranked_alerts:
+        fallback = build_fallback_briefing(alert, generated_at=now_iso)
+        seeded_alerts.append(
+            BoardAlert(
+                alert_id=alert.alert_id,
+                species_code=alert.species_code,
+                common_name=alert.common_name,
+                scientific_name=alert.scientific_name,
+                hotspot_id=alert.hotspot_id,
+                hotspot_name=alert.hotspot_name,
+                county_name=alert.county_name,
+                ontario_region=alert.ontario_region,
+                lat=alert.lat,
+                lng=alert.lng,
+                is_private_location=alert.is_private_location,
+                rarity_tier=alert.rarity_tier,
+                first_seen_at=alert.first_seen_at,
+                last_seen_at=alert.last_seen_at,
+                confirmation_count=alert.confirmation_count,
+                observer_count=alert.observer_count,
+                refind_probability=alert.refind_probability,
+                implied_odds=alert.implied_odds,
+                trend_direction=alert.trend_direction,
+                probability_delta=alert.probability_delta,
+                probability_history=alert.probability_history,
+                scoring_factors=alert.scoring_factors,
+                weather=alert.weather,
+                briefing=fallback,
+            )
+        )
+
+    active_count = len(seeded_alerts)
+    return BoardSnapshot(
+        generated_at=now_iso,
+        status="live" if active_count > 0 else "quiet",
+        message=_build_snapshot_message(active_count),
+        alerts=tuple(seeded_alerts),
+        region=REGION_CODE,
+    )
