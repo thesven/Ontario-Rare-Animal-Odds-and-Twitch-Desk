@@ -62,6 +62,16 @@ def _sample_inat_obs(
 
 
 def test_normalize_filters_and_upgrades_photo_url() -> None:
+    complex_obs = _sample_inat_obs(
+        obs_id=4,
+        iconic="Insecta",
+        sci_name="Syrphus ribesii",
+        common_name="Syrphus Hover Fly",
+        quality_grade="needs_id",
+        taxon_id=52483,
+    )
+    complex_obs["taxon"] = {**complex_obs["taxon"], "rank_level": 11}
+
     records = [
         _sample_inat_obs(obs_id=1, iconic="Amphibia", quality_grade="research"),
         _sample_inat_obs(
@@ -73,26 +83,39 @@ def test_normalize_filters_and_upgrades_photo_url() -> None:
             threatened=True,
             taxon_id=42069,
         ),
-        _sample_inat_obs(obs_id=3, iconic="Insecta", quality_grade="needs_id", threatened=False),
-        _sample_inat_obs(obs_id=4, iconic="Plantae", quality_grade="research"),
-        {**_sample_inat_obs(obs_id=5), "captive": True},
-        {**_sample_inat_obs(obs_id=6), "taxon": {**_sample_inat_obs()["taxon"], "rank_level": 20}},
+        _sample_inat_obs(
+            obs_id=3,
+            iconic="Insecta",
+            sci_name="Danaus plexippus",
+            common_name="Monarch",
+            quality_grade="needs_id",
+            threatened=False,
+            taxon_id=48662,
+        ),
+        complex_obs,
+        _sample_inat_obs(obs_id=5, iconic="Amphibia", quality_grade="research", photo_url=None),
+        _sample_inat_obs(obs_id=6, iconic="Amphibia", quality_grade="casual"),
+        _sample_inat_obs(obs_id=7, iconic="Plantae", quality_grade="research"),
+        {**_sample_inat_obs(obs_id=8), "captive": True},
+        {**_sample_inat_obs(obs_id=9), "taxon": {**_sample_inat_obs()["taxon"], "rank_level": 20}},
     ]
 
     result = normalize_inaturalist_observations(records)
-    assert result.raw_count == 6
-    assert result.skipped_count == 4
-    assert len(result.observations) == 2
+    assert result.raw_count == 9
+    assert result.skipped_count == 5
+    assert len(result.observations) == 4
 
-    by_taxon = {obs.taxon_group: obs for obs in result.observations}
+    by_species = {obs.species_code: obs for obs in result.observations}
     assert (
-        by_taxon["amphibians"].photo_url
+        by_species["inat-26790"].photo_url
         == "https://inaturalist-open-data.s3.amazonaws.com/photos/1/medium.jpg"
     )
-    assert by_taxon["amphibians"].is_reviewed_valid is True
-    assert by_taxon["amphibians"].data_source == "inaturalist"
-    assert by_taxon["mammals"].is_threatened is True
-    assert by_taxon["mammals"].is_reviewed_valid is False
+    assert by_species["inat-26790"].is_reviewed_valid is True
+    assert by_species["inat-26790"].data_source == "inaturalist"
+    assert by_species["inat-42069"].is_threatened is True
+    assert by_species["inat-42069"].is_reviewed_valid is False
+    assert by_species["inat-48662"].is_reviewed_valid is False
+    assert by_species["inat-52483"].taxon_group == "insects"
 
 
 def test_obscured_and_threatened_geoprivacy_redacts_coords_and_place() -> None:
@@ -118,7 +141,7 @@ def test_obscured_and_threatened_geoprivacy_redacts_coords_and_place() -> None:
     assert "44.36891" not in serialized
 
 
-async def test_fetch_ontario_inaturalist_3_calls_dedupes_and_handles_partial_failure() -> None:
+async def test_fetch_ontario_inaturalist_4_calls_dedupes_and_handles_partial_failure() -> None:
     now = datetime(2026, 12, 3, 18, 0, tzinfo=UTC)
     expected_urls = build_inaturalist_query_urls(now_utc=now)
     seen_urls: list[str] = []
@@ -148,9 +171,11 @@ async def test_fetch_ontario_inaturalist_3_calls_dedupes_and_handles_partial_fai
             return {"results": [mammal_obs]}
         if url == expected_urls[2]:
             raise RuntimeError("transient 502")
+        if url == expected_urls[3]:
+            return {"results": []}
         raise AssertionError(f"Unexpected URL: {url}")
 
     result = await fetch_ontario_inaturalist_observations(mock_fetch_json, now_utc=now)
-    assert len(seen_urls) == 3
+    assert len(seen_urls) == 4
     assert len(result.observations) == 2
     assert {obs.taxon_group for obs in result.observations} == {"birds", "mammals"}

@@ -226,8 +226,11 @@ def _persistence_factor(first_seen_dt: datetime, last_seen_dt: datetime) -> Scor
 def _verification_factor(observation: NormalizedObservation) -> ScoringFactor | None:
     if observation.data_source == "ebird+inat":
         return ScoringFactor(label="Dual-verified (eBird + iNat)", impact=0.06)
-    if observation.data_source == "inaturalist" and observation.is_reviewed_valid:
-        return ScoringFactor(label="Research-grade ID", impact=0.04)
+    if observation.data_source == "inaturalist":
+        if observation.is_reviewed_valid:
+            return ScoringFactor(label="Research-grade ID", impact=0.04)
+        if observation.photo_url is not None:
+            return ScoringFactor(label="Photo-documented (Needs ID)", impact=0.01)
     return None
 
 

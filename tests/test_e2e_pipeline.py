@@ -159,7 +159,7 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
             return raw_records
         if "api.inaturalist.org" in url:
             inat_calls += 1
-            if "threatened=true" in url:
+            if "iconic_taxa=Amphibia" in url:
                 return {
                     "results": [
                         {
@@ -173,6 +173,13 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
                             "geojson": {"type": "Point", "coordinates": [-78.37, 45.58]},
                             "uri": "https://www.inaturalist.org/observations/9001",
                             "user": {"login": "herper1"},
+                            "photos": [
+                                {
+                                    "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/9001/square.jpg",
+                                    "attribution": "(c) herper1, CC BY",
+                                    "hidden": False,
+                                }
+                            ],
                             "taxon": {
                                 "id": 26790,
                                 "name": "Ambystoma jeffersonianum",
@@ -230,10 +237,10 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
     )
 
     assert ebird_calls == 1
-    assert inat_calls == 3
+    assert inat_calls == 4
     assert meteo_calls == 1
     assert openai_calls == 5
-    assert ebird_calls + inat_calls + meteo_calls + openai_calls <= 10
+    assert ebird_calls + inat_calls + meteo_calls + openai_calls <= 11
     assert db.total_round_trips == 3
     assert db.total_round_trips <= 4
     assert kv.puts == [BOARD_SNAPSHOT_KV_KEY]

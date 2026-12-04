@@ -196,18 +196,22 @@ def _parse_single_inat_record(row: Any) -> _ParsedInatRecord:
         raise ValueError("missing valid taxon.id")
 
     rank_level = taxon.get("rank_level")
-    if isinstance(rank_level, bool) or not isinstance(rank_level, (int, float)) or rank_level > 10:
-        raise ValueError("taxon must be species-level or finer (rank_level <= 10)")
+    if isinstance(rank_level, bool) or not isinstance(rank_level, (int, float)) or rank_level > 11:
+        raise ValueError("taxon must be species-level or complex (rank_level <= 11)")
 
     scientific_name = _clean_str(taxon.get("name"))
     if scientific_name is None:
         raise ValueError("missing taxon.name")
 
     quality_grade = (_clean_str(row.get("quality_grade")) or "").lower()
+    if quality_grade == "casual":
+        raise ValueError("casual observation excluded")
     is_threatened = taxon.get("threatened") is True
     is_research_grade = quality_grade == "research"
-    if not (is_research_grade or is_threatened):
-        raise ValueError("observation is neither research grade nor threatened")
+
+    photo_url, photo_attribution = _extract_photo(row)
+    if photo_url is None:
+        raise ValueError("observation missing valid photo")
 
     lat, lng = _parse_inat_coords(row)
     obs_dt_utc = parse_inat_obs_dt(row.get("time_observed_at"), row.get("observed_on"))
@@ -231,7 +235,6 @@ def _parse_single_inat_record(row: Any) -> _ParsedInatRecord:
     common_name = _clean_str(taxon.get("preferred_common_name")) or scientific_name
     user = row.get("user")
     observer_login = _clean_str(user.get("login")) if isinstance(user, Mapping) else None
-    photo_url, photo_attribution = _extract_photo(row)
 
     raw_uri = _clean_str(row.get("uri"))
     external_url = (
@@ -353,24 +356,24 @@ def build_inaturalist_query_urls(
     base_url: str = INAT_OBSERVATIONS_URL,
     place_id: int = INAT_ONTARIO_PLACE_ID,
     per_page: int = INAT_PER_PAGE,
-) -> tuple[str, str, str]:
-    """Build the 3 Ontario iNaturalist v1 query URLs (threatened + non-bird RG + bird RG)."""
+) -> tuple[str, str, str, str]:
+    """Build 4 per-taxon Ontario iNaturalist v1 URLs for photo-backed sightings."""
     ref_utc = now_utc if now_utc is not None else datetime.now(UTC)
     if ref_utc.tzinfo is None:
         ref_utc = ref_utc.replace(tzinfo=UTC)
     d1 = (ref_utc.astimezone(ONTARIO_TIMEZONE).date() - timedelta(days=EBIRD_BACK_DAYS)).isoformat()
 
     common = (
-        f"{base_url}?place_id={place_id}&verifiable=true&mappable=true&captive=false"
-        f"&d1={d1}&per_page={per_page}&order=desc&order_by=observed_on"
+        f"{base_url}?place_id={place_id}&photos=true&verifiable=true&mappable=true&captive=false"
+        f"&rank=species,subspecies,hybrid,complex&d1={d1}&per_page={per_page}"
+        "&order=desc&order_by=observed_on"
     )
-    threatened_url = f"{common}&iconic_taxa=Aves,Mammalia,Amphibia,Insecta&threatened=true"
-    non_bird_rg_url = (
-        f"{common}&iconic_taxa=Mammalia,Amphibia,Insecta"
-        "&quality_grade=research&rank=species,subspecies,hybrid"
+    return (
+        f"{common}&iconic_taxa=Aves",
+        f"{common}&iconic_taxa=Mammalia",
+        f"{common}&iconic_taxa=Amphibia",
+        f"{common}&iconic_taxa=Insecta",
     )
-    bird_rg_url = f"{common}&iconic_taxa=Aves&quality_grade=research&rank=species,subspecies,hybrid"
-    return (threatened_url, non_bird_rg_url, bird_rg_url)
 
 
 async def fetch_ontario_inaturalist_observations(
@@ -381,7 +384,7 @@ async def fetch_ontario_inaturalist_observations(
     place_id: int = INAT_ONTARIO_PLACE_ID,
     per_page: int = INAT_PER_PAGE,
 ) -> InaturalistIngestResult:
-    """Fetch Ontario threatened & Research-Grade iNaturalist sightings in 3 concurrent GETs."""
+    """Fetch Ontario photo-backed iNaturalist sightings across 4 taxa concurrently."""
     urls = build_inaturalist_query_urls(
         now_utc=now_utc,
         base_url=base_url,

@@ -392,6 +392,18 @@ function createFactorChip(factor) {
   return chip;
 }
 
+function formatSourceLabel(alert) {
+  const dataSource = alert.data_source ?? "ebird";
+  if (dataSource === "ebird+inat") return "✦ eBird + iNat";
+  if (dataSource === "inaturalist") {
+    const isResearchGrade = (alert.scoring_factors ?? []).some(
+      (f) => f.label === "Research-grade ID",
+    );
+    return isResearchGrade ? "iNat · RG" : "iNat · Photo";
+  }
+  return "eBird";
+}
+
 function createAlertCard(alert, index = 0) {
   const li = document.createElement("li");
   li.className = "odds-list-item";
@@ -428,7 +440,7 @@ function createAlertCard(alert, index = 0) {
   const sourceBadge = document.createElement("span");
   sourceBadge.className = "source-badge";
   sourceBadge.dataset.source = dataSource;
-  sourceBadge.textContent = SOURCE_LABELS[dataSource] ?? "eBird";
+  sourceBadge.textContent = formatSourceLabel(alert);
   badgeRow.appendChild(sourceBadge);
 
   if (alert.is_threatened) {
@@ -626,7 +638,7 @@ function openBriefingDialog(alert) {
     : "DESK ANALYST BRIEFING · STRUCTURED AI ANALYSIS";
   els.briefingTitle.textContent = alert.common_name;
   const taxonLabel = TAXON_LABELS[alert.taxon_group ?? "birds"] ?? "Wildlife";
-  const sourceLabel = SOURCE_LABELS[alert.data_source ?? "ebird"] ?? "eBird";
+  const sourceLabel = formatSourceLabel(alert);
   els.briefingSubtitle.textContent = `${taxonLabel} · ${sourceLabel} · ${alert.hotspot_name} · ${alert.ontario_region}`;
 
   if (els.briefingMedia && els.briefingPhoto && els.briefingPhotoCaption) {
