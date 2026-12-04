@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -16,8 +17,10 @@ from twitch_desk.briefing import (
 from twitch_desk.config import (
     ALERT_STALE_HOURS,
     BOARD_SNAPSHOT_KV_KEY,
+    CROSS_SOURCE_MERGE_RADIUS_KM,
     DEFAULT_PROBABILITY_SHIFT_THRESHOLD,
     EBIRD_NOTABLE_URL,
+    INAT_OBSERVATIONS_URL,
     MAX_BRIEFINGS_PER_RUN,
     OPEN_METEO_FORECAST_URL,
     OPENAI_MODEL,
@@ -32,6 +35,11 @@ from twitch_desk.ebird import (
     fetch_ontario_notable_observations,
     normalize_ebird_observations,
 )
+from twitch_desk.inaturalist import (
+    InaturalistIngestResult,
+    fetch_ontario_inaturalist_observations,
+)
+from twitch_desk.merge import merge_wildlife_observations
 from twitch_desk.models import BoardAlert, BoardSnapshot, NormalizedObservation, WeatherContext
 from twitch_desk.scoring import score_observations_batch
 from twitch_desk.storage import load_previous_alert_states, persist_pipeline_state
@@ -51,6 +59,8 @@ class PipelineRunResult:
     d1_statements: int
     duration_ms: int
     snapshot: BoardSnapshot
+    inat_fetched_raw: int = 0
+    cross_merged: int = 0
 
 
 def _normalize_now_utc(now_utc: datetime | None) -> datetime:
@@ -79,9 +89,9 @@ def _filter_recent_observations(
 
 def _build_snapshot_message(active_count: int) -> str:
     if active_count == 0:
-        return "No active notable bird alerts in Ontario over the past 72h."
+        return "No active wildlife or notable bird alerts in Ontario over the past 72h."
     noun = "alert" if active_count == 1 else "alerts"
-    return f"{active_count} active notable {noun} across Ontario."
+    return f"{active_count} active wildlife & rare bird {noun} across Ontario."
 
 
 async def run_ingestion_pipeline(
@@ -94,6 +104,9 @@ async def run_ingestion_pipeline(
     post_json: PostJsonCallable,
     now_utc: datetime | None = None,
     ebird_url: str = EBIRD_NOTABLE_URL,
+    inat_url: str = INAT_OBSERVATIONS_URL,
+    include_inaturalist: bool = True,
+    merge_radius_km: float = CROSS_SOURCE_MERGE_RADIUS_KM,
     weather_url: str = OPEN_METEO_FORECAST_URL,
     openai_url: str = OPENAI_RESPONSES_URL,
     openai_model: str = OPENAI_MODEL,
@@ -108,15 +121,45 @@ async def run_ingestion_pipeline(
     now_dt = _normalize_now_utc(now_utc)
     now_iso = now_dt.isoformat(timespec="seconds")
 
-    ingest_result = await fetch_ontario_notable_observations(
-        ebird_api_key,
-        fetch_json,
-        url=ebird_url,
-    )
-    recent_observations = _filter_recent_observations(ingest_result.observations, now_dt=now_dt)
+    if include_inaturalist:
+        ingest_result, inat_result = await asyncio.gather(
+            fetch_ontario_notable_observations(
+                ebird_api_key,
+                fetch_json,
+                url=ebird_url,
+            ),
+            fetch_ontario_inaturalist_observations(
+                fetch_json,
+                now_utc=now_dt,
+                base_url=inat_url,
+            ),
+        )
+    else:
+        ingest_result = await fetch_ontario_notable_observations(
+            ebird_api_key,
+            fetch_json,
+            url=ebird_url,
+        )
+        inat_result = InaturalistIngestResult(observations=(), raw_count=0, skipped_count=0)
 
-    weather_by_alert = await fetch_weather_for_observations(
+    merged_observations, cross_merged = merge_wildlife_observations(
+        ingest_result.observations,
+        inat_result.observations,
+        radius_km=merge_radius_km,
+    )
+    recent_observations = _filter_recent_observations(merged_observations, now_dt=now_dt)
+
+    weather_candidates = sorted(
         recent_observations,
+        key=lambda obs: (
+            not obs.is_threatened,
+            obs.data_source != "ebird+inat",
+            -obs.confirmation_count,
+            obs.alert_id,
+        ),
+    )
+    weather_by_alert = await fetch_weather_for_observations(
+        weather_candidates,
         fetch_json,
         max_cells=weather_max_cells,
         base_url=weather_url,
@@ -174,7 +217,7 @@ async def run_ingestion_pipeline(
     duration_ms = max(0, round((time.monotonic() - started) * 1000))
     return PipelineRunResult(
         fetched_raw=ingest_result.raw_count,
-        skipped_malformed=ingest_result.skipped_count,
+        skipped_malformed=ingest_result.skipped_count + inat_result.skipped_count,
         active_alerts=active_count,
         openai_calls=briefing_result.openai_calls,
         fallback_briefings=briefing_result.fallback_briefings,
@@ -182,6 +225,8 @@ async def run_ingestion_pipeline(
         d1_statements=d1_statements,
         duration_ms=duration_ms,
         snapshot=snapshot,
+        inat_fetched_raw=inat_result.raw_count,
+        cross_merged=cross_merged,
     )
 
 
@@ -232,6 +277,12 @@ def build_seed_board_snapshot(
                 scoring_factors=alert.scoring_factors,
                 weather=alert.weather,
                 briefing=fallback,
+                taxon_group=alert.taxon_group,
+                data_source=alert.data_source,
+                is_threatened=alert.is_threatened,
+                photo_url=alert.photo_url,
+                photo_attribution=alert.photo_attribution,
+                external_url=alert.external_url,
             )
         )
 

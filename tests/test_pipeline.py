@@ -74,6 +74,8 @@ async def test_run_ingestion_pipeline_gates_openai_on_repeat_run() -> None:
         fetch_urls.append(url)
         if "api.ebird.org" in url:
             return sample_records
+        if "api.inaturalist.org" in url:
+            return {"results": []}
         if "api.open-meteo.com" in url:
             lat_count = len(url.split("latitude=")[1].split("&")[0].split(","))
             return [
@@ -121,7 +123,7 @@ async def test_run_ingestion_pipeline_gates_openai_on_repeat_run() -> None:
     assert run1.active_alerts == 9
     assert run1.openai_calls == 5
     assert run1.fallback_briefings == 4
-    assert len(fetch_urls) == 2
+    assert len(fetch_urls) == 5
     assert len(kv.puts) == 1
     assert kv.puts[0][0] == BOARD_SNAPSHOT_KV_KEY
 

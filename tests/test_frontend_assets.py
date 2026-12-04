@@ -29,7 +29,12 @@ def test_index_html_semantic_structure_and_native_dialog() -> None:
     assert 'id="view-btn-board"' in html
     assert 'id="view-btn-map"' in html
     assert 'id="featured-movers-strip"' in html
+    assert 'id="taxon-pills"' in html
     assert 'id="analytics-body"' in html
+    assert 'id="briefing-media"' in html
+    assert 'id="briefing-source-link"' in html
+    assert '<meta name="referrer"' in html
+    assert 'fetchpriority="low"' in html
     assert 'id="briefing-history-chart"' in html
     assert 'id="briefing-waterfall"' in html
     assert 'id="briefing-weather-viz"' in html

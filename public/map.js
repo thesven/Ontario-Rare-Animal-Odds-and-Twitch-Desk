@@ -66,6 +66,8 @@ function alertsToFeatureCollection(alerts) {
           common_name: alert.common_name,
           hotspot_name: alert.hotspot_name,
           rarity_tier: alert.rarity_tier,
+          taxon_group: alert.taxon_group ?? "birds",
+          data_source: alert.data_source ?? "ebird",
           refind_probability: alert.refind_probability,
           implied_odds: alert.implied_odds,
         },
@@ -79,7 +81,15 @@ function buildPopupContent(alert, onSelectAlert) {
 
   const tier = document.createElement("span");
   tier.className = "map-popup-tier";
-  tier.textContent = TIER_LABELS[alert.rarity_tier] ?? "● NOTABLE";
+  const tierText = TIER_LABELS[alert.rarity_tier] ?? "● NOTABLE";
+  const taxonText = (alert.taxon_group ?? "birds").toUpperCase();
+  const sourceText =
+    alert.data_source === "ebird+inat"
+      ? "eBird + iNat"
+      : alert.data_source === "inaturalist"
+        ? "iNat"
+        : "eBird";
+  tier.textContent = `${tierText} · ${taxonText} · ${sourceText}`;
 
   const title = document.createElement("strong");
   title.textContent = alert.common_name;

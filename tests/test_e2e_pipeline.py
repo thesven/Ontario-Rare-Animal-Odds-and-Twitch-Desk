@@ -148,14 +148,43 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
     kv = _BudgetKV()
 
     ebird_calls = 0
+    inat_calls = 0
     meteo_calls = 0
     openai_calls = 0
 
     async def mock_fetch_json(url: str, headers: dict[str, str]) -> Any:
-        nonlocal ebird_calls, meteo_calls
+        nonlocal ebird_calls, inat_calls, meteo_calls
         if "api.ebird.org" in url:
             ebird_calls += 1
             return raw_records
+        if "api.inaturalist.org" in url:
+            inat_calls += 1
+            if "threatened=true" in url:
+                return {
+                    "results": [
+                        {
+                            "id": 9001,
+                            "quality_grade": "research",
+                            "captive": False,
+                            "mappable": True,
+                            "obscured": True,
+                            "taxon_geoprivacy": "obscured",
+                            "time_observed_at": "2026-12-03T13:00:00-05:00",
+                            "geojson": {"type": "Point", "coordinates": [-78.37, 45.58]},
+                            "uri": "https://www.inaturalist.org/observations/9001",
+                            "user": {"login": "herper1"},
+                            "taxon": {
+                                "id": 26790,
+                                "name": "Ambystoma jeffersonianum",
+                                "preferred_common_name": "Jefferson Salamander",
+                                "iconic_taxon_name": "Amphibia",
+                                "rank_level": 10,
+                                "threatened": True,
+                            },
+                        }
+                    ]
+                }
+            return {"results": []}
         if "api.open-meteo.com" in url:
             meteo_calls += 1
             lat_count = len(url.split("latitude=")[1].split("&")[0].split(","))
@@ -201,13 +230,14 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
     )
 
     assert ebird_calls == 1
+    assert inat_calls == 3
     assert meteo_calls == 1
     assert openai_calls == 5
-    assert ebird_calls + meteo_calls + openai_calls <= 7
+    assert ebird_calls + inat_calls + meteo_calls + openai_calls <= 10
     assert db.total_round_trips == 3
     assert db.total_round_trips <= 4
     assert kv.puts == [BOARD_SNAPSHOT_KV_KEY]
-    assert run1.active_alerts == 25
+    assert run1.active_alerts == 26
 
     # Serve via WorkerEntrypoint.fetch() and verify 0 D1 reads and 304 ETag caching
     d1_reads_before_fetch = db.read_round_trips
@@ -220,7 +250,7 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
     payload = json.loads(board_resp.body)
     assert payload["schema_version"] == BOARD_SCHEMA_VERSION
     assert payload["regions"] == list(ONTARIO_REGIONS)
-    assert len(payload["alerts"]) == 25
+    assert len(payload["alerts"]) == 26
 
     etag_resp = await worker.fetch(
         SimpleNamespace(

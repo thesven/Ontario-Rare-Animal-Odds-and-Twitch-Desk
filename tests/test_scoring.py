@@ -284,3 +284,85 @@ def test_score_observations_batch_preserves_cached_briefing_and_ranks() -> None:
     assert [a.alert_id for a in ranked] == ["snwowl1:L1", "varthr:L2"]
     assert ranked[0].briefing == cached
     assert len(ranked[0].probability_history) == 2
+
+
+def test_multi_taxa_verification_and_weather_scoring() -> None:
+    now = datetime(2026, 12, 3, 15, 0, tzinfo=UTC)
+    merged_bird = NormalizedObservation(
+        alert_id="snwowl1:L1",
+        species_code="snwowl1",
+        common_name="Snowy Owl",
+        scientific_name="Bubo scandiacus",
+        hotspot_id="L1",
+        hotspot_name="Tommy Thompson",
+        county_name="Toronto",
+        ontario_region="Greater Toronto Area / York Region",
+        lat=43.62,
+        lng=-79.34,
+        is_private_location=False,
+        first_seen_at="2026-12-03T14:00:00+00:00",
+        last_seen_at="2026-12-03T14:30:00+00:00",
+        taxon_group="birds",
+        data_source="ebird+inat",
+        is_threatened=True,
+    )
+    res_bird = score_alert(merged_bird, now_utc=now)
+    assert res_bird.alert is not None
+    assert res_bird.alert.rarity_tier == "irruptive"
+    assert any(
+        f.label == "Dual-verified (eBird + iNat)" and f.impact == 0.06
+        for f in res_bird.alert.scoring_factors
+    )
+
+    amphibian = NormalizedObservation(
+        alert_id="inat:26790:45.58:-78.37",
+        species_code="inat-26790",
+        common_name="Jefferson Salamander",
+        scientific_name="Ambystoma jeffersonianum",
+        hotspot_id=None,
+        hotspot_name="Field Location (Algonquin / Muskoka)",
+        county_name="",
+        ontario_region="Algonquin / Muskoka",
+        lat=45.58,
+        lng=-78.37,
+        is_private_location=False,
+        first_seen_at="2026-12-03T14:00:00+00:00",
+        last_seen_at="2026-12-03T14:30:00+00:00",
+        is_reviewed_valid=True,
+        taxon_group="amphibians",
+        data_source="inaturalist",
+        is_threatened=True,
+    )
+    damp_mild = WeatherContext(8.0, 10.0, 15.0, "SW", 1.2, "Light rain")
+    res_amph = score_alert(amphibian, now_utc=now, weather=damp_mild)
+    assert res_amph.alert is not None
+    assert res_amph.alert.rarity_tier == "mega"
+    labels = {f.label: f.impact for f in res_amph.alert.scoring_factors}
+    assert labels["Research-grade ID"] == 0.04
+    assert labels["Damp amphibian activity"] == 0.06
+
+    insect = NormalizedObservation(
+        alert_id="inat:47922:43.62:-79.34",
+        species_code="inat-47922",
+        common_name="Monarch",
+        scientific_name="Danaus plexippus",
+        hotspot_id=None,
+        hotspot_name="Tommy Thompson",
+        county_name="",
+        ontario_region="Greater Toronto Area / York Region",
+        lat=43.62,
+        lng=-79.34,
+        is_private_location=False,
+        first_seen_at="2026-12-03T14:00:00+00:00",
+        last_seen_at="2026-12-03T14:30:00+00:00",
+        is_reviewed_valid=True,
+        taxon_group="insects",
+        data_source="inaturalist",
+    )
+    freezing = WeatherContext(-3.0, 12.0, 18.0, "NW", 0.0, "Clear")
+    res_ins = score_alert(insect, now_utc=now, weather=freezing)
+    assert res_ins.alert is not None
+    assert any(
+        f.label == "Below-freezing ectotherm penalty" and f.impact == -0.10
+        for f in res_ins.alert.scoring_factors
+    )

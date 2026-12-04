@@ -222,6 +222,8 @@ class Default(WorkerEntrypoint):
                     "region": REGION_CODE,
                     "cron": cron_expr,
                     "fetched": result.fetched_raw,
+                    "inat_fetched": result.inat_fetched_raw,
+                    "cross_merged": result.cross_merged,
                     "skipped_malformed": result.skipped_malformed,
                     "active_alerts": result.active_alerts,
                     "openai_calls": result.openai_calls,

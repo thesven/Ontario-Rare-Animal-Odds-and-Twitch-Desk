@@ -4,18 +4,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <title>Ontario Rare Bird Odds &amp; Twitch Desk · CA-ON</title>
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Ontario Wildlife &amp; Rare Bird Odds Desk · CA-ON</title>
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.css"
       integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd"
       crossorigin="anonymous"
+      referrerpolicy="no-referrer"
     />
     <link rel="stylesheet" href="/styles.css" />
     <script
       src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.js"
       integrity="sha384-VMpBpZqwtNOdABxFshfUPnyuqncfZtE0j1evmoWakxTDQ+me3EE4G48K/+dSDxSX"
       crossorigin="anonymous"
+      referrerpolicy="no-referrer"
       defer
     ></script>
   </head>
@@ -45,8 +48,8 @@
             />
           </svg>
           <div class="desk-brand">
-            <p class="desk-eyebrow">CA-ON · LIVE BIRDING SPORTSBOOK &amp; TELEMETRY</p>
-            <h1 id="main-heading" tabindex="-1">Ontario Rare Bird Odds &amp; Twitch Desk</h1>
+            <p class="desk-eyebrow">CA-ON · LIVE MULTI-TAXA SPORTSBOOK &amp; TELEMETRY</p>
+            <h1 id="main-heading" tabindex="-1">Ontario Wildlife &amp; Rare Bird Odds Desk</h1>
           </div>
         </div>
 
@@ -81,6 +84,13 @@
     </header>
 
     <main class="desk-main">
+      <div
+        class="taxon-bar"
+        id="taxon-pills"
+        role="group"
+        aria-label="Filter by wildlife taxon"
+      ></div>
+
       <section class="analytics-deck" aria-labelledby="analytics-heading">
         <div class="section-bar">
           <div>
@@ -118,12 +128,12 @@
         <search class="controls-search">
           <div class="controls-row">
             <div class="field-group field-group-search">
-              <label for="alert-search" class="field-label">Search species, hotspot, or county</label>
+              <label for="alert-search" class="field-label">Search species, taxon, hotspot, or county</label>
               <input
                 type="search"
                 id="alert-search"
                 class="text-input"
-                placeholder="e.g. Snowy Owl, Tommy Thompson, Essex…"
+                placeholder="e.g. Snowy Owl, Salamander, Fox, Algonquin…"
                 autocomplete="off"
               />
             </div>
@@ -210,8 +220,8 @@
 
     <footer class="desk-footer">
       <p>
-        Data sourced from eBird (CA-ON Notable) &amp; Open-Meteo. Private-property sightings are
-        rounded to ~1.1 km and redacted for homeowner privacy.
+        Data sourced from eBird (CA-ON Notable), iNaturalist (Research Grade &amp; Threatened),
+        &amp; Open-Meteo. Private or sensitive-species coordinates are coarsened for protection.
       </p>
     </footer>
 
@@ -244,6 +254,18 @@
         <div class="briefing-metrics" id="briefing-metrics"></div>
 
         <div class="briefing-body">
+          <figure id="briefing-media" class="briefing-media" hidden>
+            <img
+              id="briefing-photo"
+              class="briefing-photo"
+              alt=""
+              fetchpriority="low"
+              decoding="async"
+              referrerpolicy="no-referrer"
+            />
+            <figcaption id="briefing-photo-caption" class="briefing-photo-caption"></figcaption>
+          </figure>
+
           <section class="briefing-block">
             <h2>Line Movement History</h2>
             <div id="briefing-history-chart"></div>
@@ -279,6 +301,16 @@
 
         <div class="briefing-footer">
           <span id="briefing-meta" class="muted tabular"></span>
+          <a
+            id="briefing-source-link"
+            class="action-btn briefing-source-link"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+          >
+            View Observation ↗
+          </a>
         </div>
       </div>
     </dialog>

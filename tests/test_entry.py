@@ -130,7 +130,7 @@ async def test_board_endpoint_empty_fallback() -> None:
     response = await worker.fetch(SimpleNamespace(url="https://example.test/api/board"))
     assert response.status == 200
     payload = json.loads(response.body)
-    assert payload["schema_version"] == 1
+    assert payload["schema_version"] == 2
     assert payload["region"] == REGION_CODE
     assert payload["status"] == "quiet"
     assert payload["alerts"] == []
@@ -196,6 +196,8 @@ async def test_scheduled_handler_runs_full_pipeline_and_writes_d1_and_kv(
     async def fake_worker_fetch(url: str, **kwargs: Any) -> _FakeResp:
         if "api.ebird.org" in url:
             return _FakeResp(sample_records)
+        if "api.inaturalist.org" in url:
+            return _FakeResp({"results": []})
         if "api.open-meteo.com" in url:
             lat_count = len(url.split("latitude=")[1].split("&")[0].split(","))
             return _FakeResp(

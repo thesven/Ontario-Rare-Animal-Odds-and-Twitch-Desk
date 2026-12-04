@@ -1,0 +1,156 @@
+"""Unit tests for iNaturalist v1 Ontario multi-taxa ingestion, filtering, and redaction."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+from twitch_desk.inaturalist import (
+    build_inaturalist_query_urls,
+    fetch_ontario_inaturalist_observations,
+    normalize_inaturalist_observations,
+)
+
+
+def _sample_inat_obs(
+    *,
+    obs_id: int = 1001,
+    taxon_id: int = 26790,
+    iconic: str = "Amphibia",
+    sci_name: str = "Ambystoma maculatum",
+    common_name: str = "Spotted Salamander",
+    quality_grade: str = "research",
+    threatened: bool = False,
+    obscured: bool = False,
+    geoprivacy: str | None = "open",
+    taxon_geoprivacy: str | None = "open",
+    lat: float = 45.58,
+    lng: float = -78.37,
+    login: str = "naturalist1",
+    photo_url: str | None = "https://inaturalist-open-data.s3.amazonaws.com/photos/1/square.jpg",
+) -> dict[str, Any]:
+    return {
+        "id": obs_id,
+        "quality_grade": quality_grade,
+        "captive": False,
+        "mappable": True,
+        "obscured": obscured,
+        "geoprivacy": geoprivacy,
+        "taxon_geoprivacy": taxon_geoprivacy,
+        "time_observed_at": "2026-12-03T18:10:00-05:00",
+        "observed_on": "2026-12-03",
+        "place_guess": "Algonquin Park, ON, Canada",
+        "geojson": {"type": "Point", "coordinates": [lng, lat]},
+        "uri": f"https://www.inaturalist.org/observations/{obs_id}",
+        "user": {"login": login},
+        "photos": (
+            [{"url": photo_url, "attribution": "(c) Observer, CC BY-NC", "hidden": False}]
+            if photo_url
+            else []
+        ),
+        "taxon": {
+            "id": taxon_id,
+            "name": sci_name,
+            "preferred_common_name": common_name,
+            "iconic_taxon_name": iconic,
+            "rank_level": 10,
+            "threatened": threatened,
+            "observations_count": 1200,
+        },
+    }
+
+
+def test_normalize_filters_and_upgrades_photo_url() -> None:
+    records = [
+        _sample_inat_obs(obs_id=1, iconic="Amphibia", quality_grade="research"),
+        _sample_inat_obs(
+            obs_id=2,
+            iconic="Mammalia",
+            sci_name="Vulpes vulpes",
+            common_name="Red Fox",
+            quality_grade="needs_id",
+            threatened=True,
+            taxon_id=42069,
+        ),
+        _sample_inat_obs(obs_id=3, iconic="Insecta", quality_grade="needs_id", threatened=False),
+        _sample_inat_obs(obs_id=4, iconic="Plantae", quality_grade="research"),
+        {**_sample_inat_obs(obs_id=5), "captive": True},
+        {**_sample_inat_obs(obs_id=6), "taxon": {**_sample_inat_obs()["taxon"], "rank_level": 20}},
+    ]
+
+    result = normalize_inaturalist_observations(records)
+    assert result.raw_count == 6
+    assert result.skipped_count == 4
+    assert len(result.observations) == 2
+
+    by_taxon = {obs.taxon_group: obs for obs in result.observations}
+    assert (
+        by_taxon["amphibians"].photo_url
+        == "https://inaturalist-open-data.s3.amazonaws.com/photos/1/medium.jpg"
+    )
+    assert by_taxon["amphibians"].is_reviewed_valid is True
+    assert by_taxon["amphibians"].data_source == "inaturalist"
+    assert by_taxon["mammals"].is_threatened is True
+    assert by_taxon["mammals"].is_reviewed_valid is False
+
+
+def test_obscured_and_threatened_geoprivacy_redacts_coords_and_place() -> None:
+    obscured_row = _sample_inat_obs(
+        obs_id=99,
+        obscured=True,
+        taxon_geoprivacy="obscured",
+        threatened=True,
+        lat=44.36891,
+        lng=-78.32749,
+    )
+    obscured_row["place_guess"] = "42 Secret Road, Peterborough, ON"
+
+    result = normalize_inaturalist_observations([obscured_row])
+    assert len(result.observations) == 1
+    obs = result.observations[0]
+    assert obs.is_private_location is True
+    assert obs.lat == 44.4
+    assert obs.lng == -78.3
+    assert obs.hotspot_name.startswith("Obscured Location (")
+    serialized = json.dumps(obs.to_dict())
+    assert "42 Secret Road" not in serialized
+    assert "44.36891" not in serialized
+
+
+async def test_fetch_ontario_inaturalist_3_calls_dedupes_and_handles_partial_failure() -> None:
+    now = datetime(2026, 12, 3, 18, 0, tzinfo=UTC)
+    expected_urls = build_inaturalist_query_urls(now_utc=now)
+    seen_urls: list[str] = []
+
+    shared_obs = _sample_inat_obs(
+        obs_id=501,
+        iconic="Aves",
+        sci_name="Bubo scandiacus",
+        common_name="Snowy Owl",
+        taxon_id=20045,
+        threatened=True,
+    )
+    mammal_obs = _sample_inat_obs(
+        obs_id=502,
+        iconic="Mammalia",
+        sci_name="Lynx canadensis",
+        common_name="Canada Lynx",
+        taxon_id=41976,
+    )
+
+    async def mock_fetch_json(url: str, headers: dict[str, str]) -> Any:
+        seen_urls.append(url)
+        assert "User-Agent" in headers
+        if url == expected_urls[0]:
+            return {"results": [shared_obs]}
+        if url == expected_urls[1]:
+            return {"results": [mammal_obs]}
+        if url == expected_urls[2]:
+            raise RuntimeError("transient 502")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    result = await fetch_ontario_inaturalist_observations(mock_fetch_json, now_utc=now)
+    assert len(seen_urls) == 3
+    assert len(result.observations) == 2
+    assert {obs.taxon_group for obs in result.observations} == {"birds", "mammals"}

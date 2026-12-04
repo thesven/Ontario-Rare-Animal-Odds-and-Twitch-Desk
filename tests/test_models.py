@@ -101,9 +101,10 @@ def test_board_snapshot_matches_canonical_schema() -> None:
         "status",
         "message",
         "regions",
+        "taxon_groups",
         "alerts",
     }
-    assert payload["schema_version"] == BOARD_SCHEMA_VERSION == 1
+    assert payload["schema_version"] == BOARD_SCHEMA_VERSION == 2
     assert payload["region"] == REGION_CODE
     assert payload["status"] == "live"
     assert payload["regions"] == list(ONTARIO_REGIONS)
@@ -134,6 +135,12 @@ def test_board_snapshot_matches_canonical_schema() -> None:
         "scoring_factors",
         "weather",
         "briefing",
+        "taxon_group",
+        "data_source",
+        "is_threatened",
+        "photo_url",
+        "photo_attribution",
+        "external_url",
     }
     assert alert_dict["weather"] == weather.to_dict()
     assert alert_dict["briefing"] == {

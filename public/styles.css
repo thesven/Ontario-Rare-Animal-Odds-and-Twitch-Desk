@@ -384,6 +384,54 @@
     color: var(--ink-on-gold);
   }
 
+  /* Taxon Filter Bar */
+  .taxon-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  .taxon-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-block-size: 2.25rem;
+    padding: 0.34rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(244, 241, 234, 0.04);
+    transition:
+      border-color 140ms ease-out,
+      background-color 140ms ease-out,
+      color 140ms ease-out;
+  }
+
+  .taxon-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .taxon-pill[aria-pressed="true"] {
+    background: linear-gradient(
+      180deg var(--in-oklab),
+      rgba(212, 175, 100, 0.2) 0%,
+      rgba(78, 29, 70, 0.26) 100%
+    );
+    border-color: var(--accent-gold);
+    color: var(--accent-gold-bright);
+    box-shadow: inset 0 1px 0 rgba(230, 201, 138, 0.22);
+  }
+
+  .taxon-pill[aria-pressed="true"] .pill-count {
+    color: var(--text-secondary);
+  }
+
   /* Featured Movers Ticker */
   .featured-movers-strip {
     display: grid;
@@ -985,7 +1033,10 @@
 
   .tier-badge,
   .trend-badge,
-  .privacy-badge {
+  .privacy-badge,
+  .taxon-badge,
+  .source-badge,
+  .threatened-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -994,6 +1045,51 @@
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.04em;
+  }
+
+  .taxon-badge {
+    background: rgba(169, 150, 212, 0.12);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .source-badge {
+    background: var(--bg-inset);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .source-badge[data-source="ebird+inat"] {
+    background: var(--accent-gold-soft);
+    color: var(--accent-gold-bright);
+    border-color: rgba(212, 175, 100, 0.45);
+  }
+
+  .threatened-badge {
+    background: rgba(224, 99, 119, 0.14);
+    color: var(--tier-mega);
+    border: 1px solid rgba(224, 99, 119, 0.42);
+  }
+
+  .species-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-inline-size: 0;
+  }
+
+  .species-title-text {
+    min-inline-size: 0;
+  }
+
+  .card-thumb {
+    inline-size: 3rem;
+    block-size: 3rem;
+    border-radius: 0.5rem;
+    object-fit: cover;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-inset);
+    flex-shrink: 0;
   }
 
   .tier-badge[data-tier="mega"] {
@@ -1538,10 +1634,51 @@
     font-weight: 600;
   }
 
+  .briefing-media {
+    margin: 0;
+    background: var(--bg-inset);
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.65rem;
+    overflow: hidden;
+    display: grid;
+  }
+
+  .briefing-media[hidden] {
+    display: none;
+  }
+
+  .briefing-photo {
+    display: block;
+    inline-size: 100%;
+    block-size: 13rem;
+    object-fit: cover;
+    background: var(--bg-canvas);
+  }
+
+  .briefing-photo-caption {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    border-block-start: 1px solid var(--border-subtle);
+  }
+
   .briefing-footer {
     border-block-start: 1px solid var(--border-subtle);
     padding-block-start: 0.75rem;
     font-size: 0.78rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .briefing-source-link {
+    text-decoration: none;
+  }
+
+  .briefing-source-link[hidden] {
+    display: none;
   }
 
   /* Drawer Charts: History, Waterfall, Wind Compass */

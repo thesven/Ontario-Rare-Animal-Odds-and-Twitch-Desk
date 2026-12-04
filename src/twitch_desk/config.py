@@ -7,10 +7,16 @@ EBIRD_NOTABLE_URL = (
     f"?detail=full&back={EBIRD_BACK_DAYS}"
 )
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+INAT_OBSERVATIONS_URL = "https://api.inaturalist.org/v1/observations"
+INAT_ONTARIO_PLACE_ID = 6883
+INAT_PER_PAGE = 200
+INAT_USER_AGENT = "OntarioWildlifeTwitchDesk/2.0"
+CROSS_SOURCE_MERGE_RADIUS_KM = 1.0
 WEATHER_GRID_PRECISION = 1
 WEATHER_MAX_GRID_CELLS = 80
-BOARD_SCHEMA_VERSION = 1
-BOARD_SNAPSHOT_KV_KEY = "board:ca-on:v1"
+BOARD_SCHEMA_VERSION = 2
+BOARD_SNAPSHOT_KV_KEY = "board:ca-on:v2"
+TAXON_GROUPS: tuple[str, ...] = ("birds", "mammals", "amphibians", "insects")
 DEFAULT_PROBABILITY_SHIFT_THRESHOLD = 0.15
 BASE_REFIND_PRIOR = 0.35
 MIN_REFIND_PROBABILITY = 0.05

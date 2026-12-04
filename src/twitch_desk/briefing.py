@@ -47,11 +47,13 @@ FIELD_BRIEFING_JSON_SCHEMA: dict[str, Any] = {
 }
 
 _ANALYST_INSTRUCTIONS = (
-    "You are the Ontario Rare Bird Odds & Twitch Desk analyst. "
-    "Write concise, factual field briefings grounded strictly in the provided alert JSON. "
-    "Never invent sightings, counts, directions, or habitat details not present in the input. "
-    "For private locations, remind birders not to trespass or disturb homeowners. "
-    "For owls or roosting birds, emphasize safe viewing distance and zero playback or baiting."
+    "You are the Ontario Wildlife & Rare Bird Odds Desk analyst covering birds, mammals, "
+    "amphibians, and insects. Write concise, factual field briefings grounded strictly in the "
+    "provided alert JSON. Never invent sightings, counts, directions, or habitat details not "
+    "present in the input. For private or obscured locations, remind observers not to trespass "
+    "or seek exact coordinates. For owls or roosting birds, emphasize safe distance and zero "
+    "playback or baiting; for threatened taxa and amphibians, advise against handling or "
+    "disturbing cover objects and wetland margins."
 )
 
 
@@ -94,6 +96,9 @@ def build_openai_responses_payload(
             "common_name": alert.common_name,
             "scientific_name": alert.scientific_name,
             "rarity_tier": alert.rarity_tier,
+            "taxon_group": alert.taxon_group,
+            "data_source": alert.data_source,
+            "is_threatened": alert.is_threatened,
         },
         "location": {
             "hotspot_name": alert.hotspot_name,
@@ -238,10 +243,16 @@ def build_fallback_briefing(alert: BoardAlert, *, generated_at: str) -> FieldBri
 
     considerations: list[str] = []
     if alert.is_private_location:
-        considerations.append(
-            "Private property sighting: view strictly from public roadsides and respect "
-            "homeowner privacy."
-        )
+        if alert.data_source == "inaturalist":
+            considerations.append(
+                "Obscured or restricted location: coordinates are coarsened to protect sensitive "
+                "habitat or observer privacy; do not trespass or solicit exact pins."
+            )
+        else:
+            considerations.append(
+                "Private property sighting: view strictly from public roadsides and respect "
+                "homeowner privacy."
+            )
     else:
         considerations.append(
             "Public hotspot: stay on designated trails and park only in marked areas."
@@ -249,6 +260,15 @@ def build_fallback_briefing(alert: BoardAlert, *, generated_at: str) -> FieldBri
     if _is_owl_or_roost_species(alert):
         considerations.append(
             "Maintain generous distance from roosting owls and avoid playback or baiting."
+        )
+    if alert.is_threatened:
+        considerations.append(
+            "Sensitive/threatened taxon: minimize disturbance and avoid sharing exact "
+            "micro-habitat."
+        )
+    if alert.taxon_group == "amphibians":
+        considerations.append(
+            "Avoid handling amphibians or disturbing cover logs and vernal pool margins."
         )
     field_considerations = _truncate_text(" ".join(considerations), BRIEFING_BODY_MAX_CHARS)
 

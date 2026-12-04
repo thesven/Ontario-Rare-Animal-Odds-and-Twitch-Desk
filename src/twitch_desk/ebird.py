@@ -285,6 +285,12 @@ def _aggregate_group(records: Sequence[_ParsedRecord]) -> NormalizedObservation:
     if latest.is_private_location and county_name:
         hotspot_name = f"Private Location ({county_name})"
 
+    external_url = (
+        f"https://ebird.org/hotspot/{latest.hotspot_id}"
+        if (not latest.is_private_location and latest.hotspot_id)
+        else None
+    )
+
     return NormalizedObservation(
         alert_id=latest.alert_id,
         species_code=latest.species_code,
@@ -303,6 +309,9 @@ def _aggregate_group(records: Sequence[_ParsedRecord]) -> NormalizedObservation:
         observer_count=observer_count,
         is_reviewed_valid=is_reviewed_valid,
         how_many=how_many,
+        taxon_group="birds",
+        data_source="ebird",
+        external_url=external_url,
     )
 
 

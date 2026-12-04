@@ -8,11 +8,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from twitch_desk.config import BOARD_SCHEMA_VERSION, ONTARIO_REGIONS, REGION_CODE
+from twitch_desk.config import (
+    BOARD_SCHEMA_VERSION,
+    ONTARIO_REGIONS,
+    REGION_CODE,
+    TAXON_GROUPS,
+)
 
 RarityTier = Literal["mega", "notable", "irruptive"]
 TrendDirection = Literal["new", "rising", "fading", "steady"]
 BoardStatus = Literal["live", "quiet"]
+TaxonGroup = Literal["birds", "mammals", "amphibians", "insects"]
+DataSource = Literal["ebird", "inaturalist", "ebird+inat"]
 
 
 def _validate_finite_float(value: float, name: str) -> None:
@@ -154,6 +161,13 @@ class NormalizedObservation:
     observer_count: int = 1
     is_reviewed_valid: bool = False
     how_many: int | None = None
+    taxon_group: TaxonGroup = "birds"
+    data_source: DataSource = "ebird"
+    is_threatened: bool = False
+    photo_url: str | None = None
+    photo_attribution: str | None = None
+    external_url: str | None = None
+    global_obs_count: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize normalized observation into a JSON-compatible dictionary."""
@@ -175,6 +189,13 @@ class NormalizedObservation:
             "observer_count": self.observer_count,
             "is_reviewed_valid": self.is_reviewed_valid,
             "how_many": self.how_many,
+            "taxon_group": self.taxon_group,
+            "data_source": self.data_source,
+            "is_threatened": self.is_threatened,
+            "photo_url": self.photo_url,
+            "photo_attribution": self.photo_attribution,
+            "external_url": self.external_url,
+            "global_obs_count": self.global_obs_count,
         }
 
 
@@ -206,6 +227,12 @@ class BoardAlert:
     scoring_factors: tuple[ScoringFactor, ...] = ()
     weather: WeatherContext | None = None
     briefing: FieldBriefing | None = None
+    taxon_group: TaxonGroup = "birds"
+    data_source: DataSource = "ebird"
+    is_threatened: bool = False
+    photo_url: str | None = None
+    photo_attribution: str | None = None
+    external_url: str | None = None
 
     def __post_init__(self) -> None:
         _validate_finite_float(self.refind_probability, "refind_probability")
@@ -217,6 +244,10 @@ class BoardAlert:
         if self.ontario_region not in ONTARIO_REGIONS:
             raise ValueError(
                 f"ontario_region must be one of {ONTARIO_REGIONS!r}, got {self.ontario_region!r}"
+            )
+        if self.taxon_group not in TAXON_GROUPS:
+            raise ValueError(
+                f"taxon_group must be one of {TAXON_GROUPS!r}, got {self.taxon_group!r}"
             )
         _validate_finite_float(self.lat, "lat")
         if not -90.0 <= self.lat <= 90.0:
@@ -256,6 +287,12 @@ class BoardAlert:
             "scoring_factors": [factor.to_dict() for factor in self.scoring_factors],
             "weather": self.weather.to_dict() if self.weather is not None else None,
             "briefing": self.briefing.to_dict() if self.briefing is not None else None,
+            "taxon_group": self.taxon_group,
+            "data_source": self.data_source,
+            "is_threatened": self.is_threatened,
+            "photo_url": self.photo_url,
+            "photo_attribution": self.photo_attribution,
+            "external_url": self.external_url,
         }
 
 
@@ -269,10 +306,11 @@ class BoardSnapshot:
     alerts: tuple[BoardAlert, ...] = ()
     region: str = REGION_CODE
     regions: tuple[str, ...] = ONTARIO_REGIONS
+    taxon_groups: tuple[str, ...] = TAXON_GROUPS
     schema_version: int = BOARD_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize board snapshot into the canonical Section 4 JSON schema."""
+        """Serialize board snapshot into the canonical JSON schema."""
         return {
             "schema_version": self.schema_version,
             "region": self.region,
@@ -280,6 +318,7 @@ class BoardSnapshot:
             "status": self.status,
             "message": self.message,
             "regions": list(self.regions),
+            "taxon_groups": list(self.taxon_groups),
             "alerts": [alert.to_dict() for alert in self.alerts],
         }
 

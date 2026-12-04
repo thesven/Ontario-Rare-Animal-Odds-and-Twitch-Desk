@@ -24,6 +24,7 @@ from twitch_desk.models import (
     ProbabilityPoint,
     RarityTier,
     ScoringFactor,
+    TaxonGroup,
     TrendDirection,
     WeatherContext,
 )
@@ -117,9 +118,18 @@ def classify_rarity_tier(observation: NormalizedObservation) -> RarityTier:
     code = observation.species_code.strip().lower()
     if code in IRRUPTIVE_SPECIES_CODES:
         return "irruptive"
-    if observation.confirmation_count >= 5 or (
-        code in MEGA_SPECIES_CODES
-        and (observation.is_reviewed_valid or observation.confirmation_count >= 2)
+    if (
+        observation.is_threatened
+        or observation.confirmation_count >= 5
+        or (
+            code in MEGA_SPECIES_CODES
+            and (observation.is_reviewed_valid or observation.confirmation_count >= 2)
+        )
+        or (
+            observation.global_obs_count is not None
+            and observation.global_obs_count <= 2_500
+            and observation.is_reviewed_valid
+        )
     ):
         return "mega"
     return "notable"
@@ -213,17 +223,67 @@ def _persistence_factor(first_seen_dt: datetime, last_seen_dt: datetime) -> Scor
     return None
 
 
-def _location_factor(is_private_location: bool) -> ScoringFactor:
-    if is_private_location:
-        return ScoringFactor(label="Private property / restricted access", impact=-0.08)
-    return ScoringFactor(label="Public hotspot", impact=0.06)
+def _verification_factor(observation: NormalizedObservation) -> ScoringFactor | None:
+    if observation.data_source == "ebird+inat":
+        return ScoringFactor(label="Dual-verified (eBird + iNat)", impact=0.06)
+    if observation.data_source == "inaturalist" and observation.is_reviewed_valid:
+        return ScoringFactor(label="Research-grade ID", impact=0.04)
+    return None
 
 
-def _weather_factors(weather: WeatherContext | None) -> list[ScoringFactor]:
+def _location_factor(observation: NormalizedObservation) -> ScoringFactor:
+    if observation.is_private_location:
+        label = (
+            "Obscured / restricted location"
+            if observation.data_source == "inaturalist"
+            else "Private property / restricted access"
+        )
+        return ScoringFactor(label=label, impact=-0.08)
+    label = "Public hotspot" if observation.hotspot_id else "Open field location"
+    return ScoringFactor(label=label, impact=0.06)
+
+
+def _weather_factors(
+    weather: WeatherContext | None,
+    *,
+    taxon_group: TaxonGroup = "birds",
+) -> list[ScoringFactor]:
     if weather is None:
         return []
 
     factors: list[ScoringFactor] = []
+    if taxon_group == "amphibians":
+        if weather.temperature_c <= 0.0:
+            factors.append(ScoringFactor(label="Sub-freezing dormancy", impact=-0.12))
+        elif weather.temperature_c >= 5.0 and weather.precipitation_mm >= 0.3:
+            factors.append(ScoringFactor(label="Damp amphibian activity", impact=0.06))
+        if weather.wind_gusts_kmh >= 40.0:
+            factors.append(
+                ScoringFactor(
+                    label=f"High gusts {round(weather.wind_gusts_kmh)} km/h",
+                    impact=-0.05,
+                )
+            )
+        return factors
+
+    if taxon_group == "insects":
+        if weather.temperature_c <= 0.0:
+            factors.append(ScoringFactor(label="Below-freezing ectotherm penalty", impact=-0.10))
+        elif (
+            weather.temperature_c >= 12.0
+            and weather.wind_speed_kmh <= 20.0
+            and weather.precipitation_mm == 0.0
+        ):
+            factors.append(ScoringFactor(label="Warm flight conditions", impact=0.05))
+        if weather.precipitation_mm >= 1.0:
+            factors.append(
+                ScoringFactor(
+                    label=f"Rain suppressing flight ({weather.precipitation_mm:.1f} mm)",
+                    impact=-0.06,
+                )
+            )
+        return factors
+
     if weather.precipitation_mm >= 2.0:
         factors.append(
             ScoringFactor(
@@ -311,8 +371,11 @@ def score_alert(
     if persist_factor is not None:
         factors.append(persist_factor)
 
-    factors.append(_location_factor(observation.is_private_location))
-    factors.extend(_weather_factors(weather))
+    factors.append(_location_factor(observation))
+    verification_factor = _verification_factor(observation)
+    if verification_factor is not None:
+        factors.append(verification_factor)
+    factors.extend(_weather_factors(weather, taxon_group=observation.taxon_group))
 
     unclamped_probability = round(BASE_REFIND_PRIOR + sum(factor.impact for factor in factors), 4)
     clamped_probability = round(
@@ -359,6 +422,12 @@ def score_alert(
         scoring_factors=tuple(factors),
         weather=weather,
         briefing=cached_briefing,
+        taxon_group=observation.taxon_group,
+        data_source=observation.data_source,
+        is_threatened=observation.is_threatened,
+        photo_url=observation.photo_url,
+        photo_attribution=observation.photo_attribution,
+        external_url=observation.external_url,
     )
 
     return ScoredAlertResult(

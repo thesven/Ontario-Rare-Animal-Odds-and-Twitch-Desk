@@ -74,9 +74,15 @@ INSERT INTO sightings_alerts (
     rarity_tier,
     scoring_factors_json,
     weather_json,
+    taxon_group,
+    data_source,
+    is_threatened,
+    photo_url,
+    photo_attribution,
+    external_url,
     is_active
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 ON CONFLICT(alert_id) DO UPDATE SET
     species_code = excluded.species_code,
     common_name = excluded.common_name,
@@ -99,6 +105,12 @@ ON CONFLICT(alert_id) DO UPDATE SET
     rarity_tier = excluded.rarity_tier,
     scoring_factors_json = excluded.scoring_factors_json,
     weather_json = excluded.weather_json,
+    taxon_group = excluded.taxon_group,
+    data_source = excluded.data_source,
+    is_threatened = excluded.is_threatened,
+    photo_url = excluded.photo_url,
+    photo_attribution = excluded.photo_attribution,
+    external_url = excluded.external_url,
     is_active = 1
 """.strip()
 
@@ -301,6 +313,12 @@ async def persist_pipeline_state(
                 alert.rarity_tier,
                 factors_json,
                 weather_json,
+                alert.taxon_group,
+                alert.data_source,
+                1 if alert.is_threatened else 0,
+                alert.photo_url,
+                alert.photo_attribution,
+                alert.external_url,
             )
         )
 

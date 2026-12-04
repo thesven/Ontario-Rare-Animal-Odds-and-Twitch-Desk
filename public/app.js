@@ -39,8 +39,30 @@ const TREND_LABELS = {
   steady: "STEADY",
 };
 
+const TAXON_OPTIONS = [
+  { key: "ALL", label: "All Wildlife" },
+  { key: "birds", label: "Birds" },
+  { key: "mammals", label: "Mammals" },
+  { key: "amphibians", label: "Amphibians" },
+  { key: "insects", label: "Insects" },
+];
+
+const TAXON_LABELS = {
+  birds: "Birds",
+  mammals: "Mammals",
+  amphibians: "Amphibians",
+  insects: "Insects",
+};
+
+const SOURCE_LABELS = {
+  ebird: "eBird",
+  inaturalist: "iNat · RG",
+  "ebird+inat": "✦ eBird + iNat",
+};
+
 const state = {
   snapshot: null,
+  selectedTaxon: "ALL",
   selectedRegion: "ALL",
   selectedTier: "ALL",
   selectedBand: "ALL",
@@ -66,6 +88,7 @@ const els = {
   activeCountText: document.getElementById("active-count-text"),
   pctBtn: document.getElementById("odds-format-pct"),
   americanBtn: document.getElementById("odds-format-american"),
+  taxonPills: document.getElementById("taxon-pills"),
   toggleAnalyticsBtn: document.getElementById("toggle-analytics-btn"),
   analyticsBody: document.getElementById("analytics-body"),
   featuredMoversStrip: document.getElementById("featured-movers-strip"),
@@ -93,6 +116,9 @@ const els = {
   briefingKicker: document.getElementById("briefing-kicker"),
   briefingTitle: document.getElementById("briefing-title"),
   briefingSubtitle: document.getElementById("briefing-subtitle"),
+  briefingMedia: document.getElementById("briefing-media"),
+  briefingPhoto: document.getElementById("briefing-photo"),
+  briefingPhotoCaption: document.getElementById("briefing-photo-caption"),
   briefingMetrics: document.getElementById("briefing-metrics"),
   briefingHistoryChart: document.getElementById("briefing-history-chart"),
   briefingWaterfall: document.getElementById("briefing-waterfall"),
@@ -103,6 +129,7 @@ const els = {
   briefingWeatherNotes: document.getElementById("briefing-weather-notes"),
   briefingConsiderations: document.getElementById("briefing-considerations"),
   briefingMeta: document.getElementById("briefing-meta"),
+  briefingSourceLink: document.getElementById("briefing-source-link"),
 };
 
 function formatRelativeAge(isoString) {
@@ -141,6 +168,7 @@ function formatTrendLabel(alert) {
 
 function hasActiveFilters() {
   return (
+    state.selectedTaxon !== "ALL" ||
     state.selectedRegion !== "ALL" ||
     state.selectedTier !== "ALL" ||
     state.selectedBand !== "ALL" ||
@@ -153,6 +181,9 @@ function getFilteredAlerts() {
   const query = state.searchQuery.trim().toLowerCase();
 
   const filtered = alerts.filter((alert) => {
+    if (state.selectedTaxon !== "ALL" && (alert.taxon_group ?? "birds") !== state.selectedTaxon) {
+      return false;
+    }
     if (state.selectedRegion !== "ALL" && alert.ontario_region !== state.selectedRegion) {
       return false;
     }
@@ -166,6 +197,8 @@ function getFilteredAlerts() {
     const haystack = [
       alert.common_name,
       alert.scientific_name,
+      alert.taxon_group,
+      alert.data_source,
       alert.hotspot_name,
       alert.county_name,
       alert.ontario_region,
@@ -218,9 +251,43 @@ function renderHeaderAndPills() {
     els.resetFiltersWrap.hidden = !hasActiveFilters();
   }
 
+  if (els.taxonPills) {
+    const taxonCounts = new Map();
+    for (const opt of TAXON_OPTIONS) taxonCounts.set(opt.key, 0);
+    for (const alert of alerts) {
+      const grp = alert.taxon_group ?? "birds";
+      taxonCounts.set(grp, (taxonCounts.get(grp) ?? 0) + 1);
+    }
+
+    const taxonNodes = TAXON_OPTIONS.map((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "taxon-pill";
+      btn.dataset.taxon = opt.key;
+      btn.setAttribute("aria-pressed", String(state.selectedTaxon === opt.key));
+
+      const lbl = document.createElement("span");
+      lbl.textContent = opt.label;
+      const cnt = document.createElement("span");
+      cnt.className = "pill-count tabular";
+      cnt.textContent = String(opt.key === "ALL" ? alerts.length : taxonCounts.get(opt.key) ?? 0);
+
+      btn.append(lbl, cnt);
+      btn.addEventListener("click", () => {
+        state.selectedTaxon = opt.key;
+        renderAll();
+      });
+      return btn;
+    });
+    els.taxonPills.replaceChildren(...taxonNodes);
+  }
+
   const counts = new Map();
   for (const region of regions) counts.set(region, 0);
   for (const alert of alerts) {
+    if (state.selectedTaxon !== "ALL" && (alert.taxon_group ?? "birds") !== state.selectedTaxon) {
+      continue;
+    }
     counts.set(alert.ontario_region, (counts.get(alert.ontario_region) ?? 0) + 1);
   }
 
@@ -247,7 +314,11 @@ function renderHeaderAndPills() {
     return btn;
   };
 
-  pillNodes.push(makePill("ALL", "All Ontario", alerts.length));
+  const totalRegionCount =
+    state.selectedTaxon === "ALL"
+      ? alerts.length
+      : alerts.filter((a) => (a.taxon_group ?? "birds") === state.selectedTaxon).length;
+  pillNodes.push(makePill("ALL", "All Ontario", totalRegionCount));
   for (const region of regions) {
     pillNodes.push(makePill(region, region, counts.get(region) ?? 0));
   }
@@ -256,13 +327,17 @@ function renderHeaderAndPills() {
 
 function renderAnalyticsDeck(filteredAlerts) {
   const allAlerts = state.snapshot?.alerts ?? [];
+  const taxonAlerts =
+    state.selectedTaxon === "ALL"
+      ? allAlerts
+      : allAlerts.filter((a) => (a.taxon_group ?? "birds") === state.selectedTaxon);
   const regions = state.snapshot?.regions?.length ? state.snapshot.regions : FALLBACK_REGIONS;
   const regionScopedAlerts =
     state.selectedRegion === "ALL"
-      ? allAlerts
-      : allAlerts.filter((a) => a.ontario_region === state.selectedRegion);
+      ? taxonAlerts
+      : taxonAlerts.filter((a) => a.ontario_region === state.selectedRegion);
 
-  renderFeaturedMoversStrip(els.featuredMoversStrip, filteredAlerts.length ? filteredAlerts : allAlerts, {
+  renderFeaturedMoversStrip(els.featuredMoversStrip, filteredAlerts.length ? filteredAlerts : taxonAlerts, {
     oddsFormat: state.oddsFormat,
     selectedAlertId: state.selectedAlertId,
     onSelectAlert: (alert) => selectAndOpenAlert(alert, { scrollIntoView: true }),
@@ -284,7 +359,7 @@ function renderAnalyticsDeck(filteredAlerts) {
     },
   });
 
-  renderCorridorMatrix(els.vizCorridorMatrix, allAlerts, regions, {
+  renderCorridorMatrix(els.vizCorridorMatrix, taxonAlerts, regions, {
     selectedRegion: state.selectedRegion,
     onSelectRegion: (region) => {
       state.selectedRegion = region;
@@ -317,7 +392,7 @@ function createFactorChip(factor) {
   return chip;
 }
 
-function createAlertCard(alert) {
+function createAlertCard(alert, index = 0) {
   const li = document.createElement("li");
   li.className = "odds-list-item";
 
@@ -336,11 +411,32 @@ function createAlertCard(alert) {
   const badgeRow = document.createElement("div");
   badgeRow.className = "badge-row";
 
+  const taxonGroup = alert.taxon_group ?? "birds";
+  const taxonBadge = document.createElement("span");
+  taxonBadge.className = "taxon-badge";
+  taxonBadge.dataset.taxon = taxonGroup;
+  taxonBadge.textContent = TAXON_LABELS[taxonGroup] ?? "Birds";
+  badgeRow.appendChild(taxonBadge);
+
   const tierBadge = document.createElement("span");
   tierBadge.className = "tier-badge";
   tierBadge.dataset.tier = alert.rarity_tier;
   tierBadge.textContent = TIER_LABELS[alert.rarity_tier] ?? "● NOTABLE";
   badgeRow.appendChild(tierBadge);
+
+  const dataSource = alert.data_source ?? "ebird";
+  const sourceBadge = document.createElement("span");
+  sourceBadge.className = "source-badge";
+  sourceBadge.dataset.source = dataSource;
+  sourceBadge.textContent = SOURCE_LABELS[dataSource] ?? "eBird";
+  badgeRow.appendChild(sourceBadge);
+
+  if (alert.is_threatened) {
+    const threatenedBadge = document.createElement("span");
+    threatenedBadge.className = "threatened-badge";
+    threatenedBadge.textContent = "🛡 Threatened";
+    badgeRow.appendChild(threatenedBadge);
+  }
 
   const trendBadge = document.createElement("span");
   trendBadge.className = "trend-badge tabular";
@@ -351,9 +447,36 @@ function createAlertCard(alert) {
   if (alert.is_private_location) {
     const privBadge = document.createElement("span");
     privBadge.className = "privacy-badge";
-    privBadge.textContent = "Approximate Location · Private Property";
+    privBadge.textContent =
+      dataSource === "inaturalist"
+        ? "Obscured · Sensitive / Private"
+        : "Approximate Location · Private Property";
     badgeRow.appendChild(privBadge);
   }
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "species-title-row";
+
+  if (typeof alert.photo_url === "string" && alert.photo_url.startsWith("https://")) {
+    const thumb = document.createElement("img");
+    thumb.className = "card-thumb";
+    thumb.src = alert.photo_url;
+    thumb.alt = "";
+    thumb.width = 48;
+    thumb.height = 48;
+    thumb.decoding = "async";
+    thumb.referrerPolicy = "no-referrer";
+    if (index >= 4) {
+      thumb.loading = "lazy";
+    }
+    thumb.addEventListener("error", () => {
+      thumb.hidden = true;
+    });
+    titleRow.appendChild(thumb);
+  }
+
+  const titleText = document.createElement("div");
+  titleText.className = "species-title-text";
 
   const title = document.createElement("h3");
   title.className = "species-name";
@@ -361,9 +484,11 @@ function createAlertCard(alert) {
 
   const sci = document.createElement("p");
   sci.className = "scientific-name";
-  sci.textContent = alert.scientific_name || "Ontario notable species";
+  sci.textContent = alert.scientific_name || "Ontario wildlife sighting";
 
-  speciesBlock.append(badgeRow, title, sci);
+  titleText.append(title, sci);
+  titleRow.appendChild(titleText);
+  speciesBlock.append(badgeRow, titleRow);
 
   const oddsTile = document.createElement("button");
   oddsTile.type = "button";
@@ -478,7 +603,7 @@ function renderBoard(preFiltered = null) {
   }
 
   els.emptyState.hidden = true;
-  els.oddsList.replaceChildren(...filtered.map(createAlertCard));
+  els.oddsList.replaceChildren(...filtered.map((alert, idx) => createAlertCard(alert, idx)));
 }
 
 let lastOpenedAlertId = null;
@@ -500,7 +625,36 @@ function openBriefingDialog(alert) {
     ? "DESK ANALYST BRIEFING · DETERMINISTIC FALLBACK"
     : "DESK ANALYST BRIEFING · STRUCTURED AI ANALYSIS";
   els.briefingTitle.textContent = alert.common_name;
-  els.briefingSubtitle.textContent = `${alert.hotspot_name} · ${alert.ontario_region}`;
+  const taxonLabel = TAXON_LABELS[alert.taxon_group ?? "birds"] ?? "Wildlife";
+  const sourceLabel = SOURCE_LABELS[alert.data_source ?? "ebird"] ?? "eBird";
+  els.briefingSubtitle.textContent = `${taxonLabel} · ${sourceLabel} · ${alert.hotspot_name} · ${alert.ontario_region}`;
+
+  if (els.briefingMedia && els.briefingPhoto && els.briefingPhotoCaption) {
+    if (typeof alert.photo_url === "string" && alert.photo_url.startsWith("https://")) {
+      els.briefingPhoto.src = alert.photo_url;
+      els.briefingPhoto.alt = `Field observation photo of ${alert.common_name}`;
+      els.briefingPhotoCaption.textContent =
+        alert.photo_attribution || "Community observation photo · iNaturalist";
+      els.briefingMedia.hidden = false;
+    } else {
+      els.briefingMedia.hidden = true;
+      els.briefingPhoto.removeAttribute("src");
+      els.briefingPhoto.alt = "";
+      els.briefingPhotoCaption.textContent = "";
+    }
+  }
+
+  if (els.briefingSourceLink) {
+    if (typeof alert.external_url === "string" && alert.external_url.startsWith("https://")) {
+      els.briefingSourceLink.href = alert.external_url;
+      els.briefingSourceLink.textContent =
+        alert.data_source === "ebird" ? "View eBird Hotspot ↗" : "View on iNaturalist ↗";
+      els.briefingSourceLink.hidden = false;
+    } else {
+      els.briefingSourceLink.hidden = true;
+      els.briefingSourceLink.href = "#";
+    }
+  }
 
   const createMetric = (label, value) => {
     const box = document.createElement("div");
@@ -686,6 +840,7 @@ els.toggleAnalyticsBtn?.addEventListener("click", () => {
 });
 
 els.resetFiltersBtn?.addEventListener("click", () => {
+  state.selectedTaxon = "ALL";
   state.selectedRegion = "ALL";
   state.selectedTier = "ALL";
   state.selectedBand = "ALL";
