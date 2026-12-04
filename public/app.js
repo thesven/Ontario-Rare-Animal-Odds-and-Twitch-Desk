@@ -54,12 +54,6 @@ const TAXON_LABELS = {
   insects: "Insects",
 };
 
-const SOURCE_LABELS = {
-  ebird: "eBird",
-  inaturalist: "iNat · RG",
-  "ebird+inat": "✦ eBird + iNat",
-};
-
 const state = {
   snapshot: null,
   selectedTaxon: "ALL",

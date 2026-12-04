@@ -141,7 +141,7 @@ def test_obscured_and_threatened_geoprivacy_redacts_coords_and_place() -> None:
     assert "44.36891" not in serialized
 
 
-async def test_fetch_ontario_inaturalist_4_calls_dedupes_and_handles_partial_failure() -> None:
+async def test_fetch_ontario_inaturalist_5_calls_dedupes_and_handles_partial_failure() -> None:
     now = datetime(2026, 12, 3, 18, 0, tzinfo=UTC)
     expected_urls = build_inaturalist_query_urls(now_utc=now)
     seen_urls: list[str] = []
@@ -173,9 +173,37 @@ async def test_fetch_ontario_inaturalist_4_calls_dedupes_and_handles_partial_fai
             raise RuntimeError("transient 502")
         if url == expected_urls[3]:
             return {"results": []}
+        if url == expected_urls[4]:
+            return {"results": [shared_obs]}
         raise AssertionError(f"Unexpected URL: {url}")
 
     result = await fetch_ontario_inaturalist_observations(mock_fetch_json, now_utc=now)
-    assert len(seen_urls) == 4
+    assert len(seen_urls) == 5
+    assert "threatened=true" in expected_urls[4]
     assert len(result.observations) == 2
     assert {obs.taxon_group for obs in result.observations} == {"birds", "mammals"}
+
+
+def test_normalize_skips_rows_with_non_numeric_coordinates() -> None:
+    bad = _sample_inat_obs(obs_id=7001)
+    bad["geojson"] = {"type": "Point", "coordinates": [None, None]}
+    bad.pop("location", None)
+    good = _sample_inat_obs(obs_id=7002)
+
+    result = normalize_inaturalist_observations([bad, good])
+
+    assert result.skipped_count == 1
+    assert [obs.confirmation_count for obs in result.observations] == [1]
+
+
+def test_normalize_caps_future_date_only_timestamps_at_now() -> None:
+    row = _sample_inat_obs(obs_id=7101)
+    row["time_observed_at"] = None
+    row["observed_on"] = "2026-12-04"
+    morning_run = datetime(2026, 12, 4, 13, 0, tzinfo=UTC)
+
+    result = normalize_inaturalist_observations([row], now_utc=morning_run)
+
+    (obs,) = result.observations
+    assert obs.last_seen_at == "2026-12-04T13:00:00+00:00"
+    assert obs.first_seen_at == "2026-12-04T13:00:00+00:00"

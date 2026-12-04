@@ -237,10 +237,10 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
     )
 
     assert ebird_calls == 1
-    assert inat_calls == 4
+    assert inat_calls == 5
     assert meteo_calls == 1
     assert openai_calls == 5
-    assert ebird_calls + inat_calls + meteo_calls + openai_calls <= 11
+    assert ebird_calls + inat_calls + meteo_calls + openai_calls <= 12
     assert db.total_round_trips == 3
     assert db.total_round_trips <= 4
     assert kv.puts == [BOARD_SNAPSHOT_KV_KEY]

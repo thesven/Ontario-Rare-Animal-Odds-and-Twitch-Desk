@@ -6,7 +6,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -323,19 +323,35 @@ def _aggregate_inat_group(records: Sequence[_ParsedInatRecord]) -> NormalizedObs
 
 def normalize_inaturalist_observations(
     raw_records: Sequence[Mapping[str, Any] | Any],
+    *,
+    now_utc: datetime | None = None,
 ) -> InaturalistIngestResult:
-    """Validate, obscure-protect, and aggregate iNaturalist Ontario observations."""
+    """Validate, obscure-protect, and aggregate iNaturalist Ontario observations.
+
+    When ``now_utc`` is given, observation timestamps later than it (date-only records
+    placed at local noon, or skewed device clocks) are capped at ``now_utc`` so recency
+    scoring never treats a future timestamp as "just seen".
+    """
     grouped: dict[str, list[_ParsedInatRecord]] = {}
     skipped_count = 0
+    now_iso: str | None = None
+    if now_utc is not None:
+        ref_utc = now_utc if now_utc.tzinfo is not None else now_utc.replace(tzinfo=UTC)
+        now_iso = ref_utc.astimezone(UTC).isoformat(timespec="seconds")
 
     for idx, row in enumerate(raw_records):
         try:
             parsed = _parse_single_inat_record(row)
-        except ValueError as exc:
+        except (TypeError, ValueError) as exc:
+            # TypeError covers wrongly typed payload values (e.g. null coordinates) so one
+            # malformed row is skipped instead of aborting the whole ingestion run.
             skipped_count += 1
             safe_id = row.get("id") if isinstance(row, Mapping) else None
             logger.debug("Skipped iNaturalist row index=%d id=%s reason=%s", idx, safe_id, exc)
             continue
+
+        if now_iso is not None and parsed.obs_dt_utc > now_iso:
+            parsed = replace(parsed, obs_dt_utc=now_iso)
 
         grouped.setdefault(parsed.alert_id, []).append(parsed)
 
@@ -356,8 +372,12 @@ def build_inaturalist_query_urls(
     base_url: str = INAT_OBSERVATIONS_URL,
     place_id: int = INAT_ONTARIO_PLACE_ID,
     per_page: int = INAT_PER_PAGE,
-) -> tuple[str, str, str, str]:
-    """Build 4 per-taxon Ontario iNaturalist v1 URLs for photo-backed sightings."""
+) -> tuple[str, str, str, str, str]:
+    """Build 4 per-taxon Ontario iNaturalist v1 URLs plus 1 threatened-taxa URL.
+
+    The threatened query keeps sensitive taxa from being crowded off a per-taxon page
+    by higher-volume common species.
+    """
     ref_utc = now_utc if now_utc is not None else datetime.now(UTC)
     if ref_utc.tzinfo is None:
         ref_utc = ref_utc.replace(tzinfo=UTC)
@@ -373,6 +393,7 @@ def build_inaturalist_query_urls(
         f"{common}&iconic_taxa=Mammalia",
         f"{common}&iconic_taxa=Amphibia",
         f"{common}&iconic_taxa=Insecta",
+        f"{common}&iconic_taxa=Aves,Mammalia,Amphibia,Insecta&threatened=true",
     )
 
 
@@ -384,7 +405,7 @@ async def fetch_ontario_inaturalist_observations(
     place_id: int = INAT_ONTARIO_PLACE_ID,
     per_page: int = INAT_PER_PAGE,
 ) -> InaturalistIngestResult:
-    """Fetch Ontario photo-backed iNaturalist sightings across 4 taxa concurrently."""
+    """Fetch Ontario photo-backed iNaturalist sightings across 4 taxa (+ threatened)."""
     urls = build_inaturalist_query_urls(
         now_utc=now_utc,
         base_url=base_url,
@@ -425,4 +446,7 @@ async def fetch_ontario_inaturalist_observations(
                 seen_ids.add(obs_id)
             deduped_raw.append(item)
 
-    return normalize_inaturalist_observations(deduped_raw)
+    return normalize_inaturalist_observations(
+        deduped_raw,
+        now_utc=now_utc if now_utc is not None else datetime.now(UTC),
+    )
