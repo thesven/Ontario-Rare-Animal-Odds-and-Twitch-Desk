@@ -21,12 +21,18 @@ const FALLBACK_DARK_STYLE = {
     {
       id: "background",
       type: "background",
-      paint: { "background-color": "#0b141c" },
+      paint: { "background-color": "#110918" },
     },
   ],
 };
 
 const SOURCE_ID = "ontario-alerts";
+
+const TIER_LABELS = {
+  mega: "★ MEGA",
+  irruptive: "◆ IRRUPTIVE",
+  notable: "● NOTABLE",
+};
 
 function toLngLatBounds(bounds) {
   const [minLat, minLng, maxLat, maxLng] = bounds;
@@ -67,9 +73,13 @@ function alertsToFeatureCollection(alerts) {
   };
 }
 
-function buildPopupContent(alert) {
+function buildPopupContent(alert, onSelectAlert) {
   const root = document.createElement("div");
   root.className = "map-popup-card";
+
+  const tier = document.createElement("span");
+  tier.className = "map-popup-tier";
+  tier.textContent = TIER_LABELS[alert.rarity_tier] ?? "● NOTABLE";
 
   const title = document.createElement("strong");
   title.textContent = alert.common_name;
@@ -78,7 +88,24 @@ function buildPopupContent(alert) {
   meta.className = "map-popup-meta tabular";
   meta.textContent = `${Math.round(alert.refind_probability * 100)}% (${alert.implied_odds}) · ${alert.hotspot_name}`;
 
-  root.append(title, meta);
+  root.append(tier, title, meta);
+
+  if (alert.weather?.summary) {
+    const wx = document.createElement("div");
+    wx.className = "map-popup-meta";
+    wx.textContent = alert.weather.summary;
+    root.appendChild(wx);
+  }
+
+  if (onSelectAlert) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "map-popup-btn";
+    btn.textContent = "Open Briefing";
+    btn.addEventListener("click", () => onSelectAlert(alert.alert_id));
+    root.appendChild(btn);
+  }
+
   return root;
 }
 
@@ -143,15 +170,15 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
         "circle-color": [
           "step",
           ["get", "point_count"],
-          "#1e3a52",
+          "#3b1554",
           5,
-          "#0369a1",
+          "#6b1153",
           15,
-          "#0ea5e9",
+          "#9b26b6",
         ],
         "circle-radius": ["step", ["get", "point_count"], 16, 5, 20, 15, 25],
         "circle-stroke-width": 2,
-        "circle-stroke-color": "#7dd3fc",
+        "circle-stroke-color": "#f9b200",
       },
     });
 
@@ -165,7 +192,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
         "text-size": 12,
       },
       paint: {
-        "text-color": "#f8fafc",
+        "text-color": "#ffffff",
       },
     });
 
@@ -175,10 +202,10 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       source: SOURCE_ID,
       filter: ["==", ["get", "alert_id"], selectedAlertId || ""],
       paint: {
-        "circle-color": "rgba(56, 189, 248, 0.25)",
-        "circle-radius": 14,
+        "circle-color": "rgba(249, 178, 0, 0.28)",
+        "circle-radius": 15,
         "circle-stroke-width": 2,
-        "circle-stroke-color": "#38bdf8",
+        "circle-stroke-color": "#f9b200",
       },
     });
 
@@ -192,14 +219,22 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
           "match",
           ["get", "rarity_tier"],
           "mega",
-          "#fb7185",
+          "#ff4d8d",
           "irruptive",
-          "#fbbf24",
-          "#38bdf8",
+          "#f9b200",
+          "#c084fc",
         ],
-        "circle-radius": 7.5,
+        "circle-radius": [
+          "interpolate",
+          ["linear"],
+          ["coalesce", ["get", "refind_probability"], 0.5],
+          0.1,
+          6.5,
+          0.95,
+          10,
+        ],
         "circle-stroke-width": 2,
-        "circle-stroke-color": "#091017",
+        "circle-stroke-color": "#110918",
       },
     });
   };
@@ -322,7 +357,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       if (activePopup) activePopup.remove();
       activePopup = new window.maplibregl.Popup({ closeButton: true, offset: 12 })
         .setLngLat([alert.lng, alert.lat])
-        .setDOMContent(buildPopupContent(alert))
+        .setDOMContent(buildPopupContent(alert, onSelectAlert))
         .addTo(map);
     },
     setSelectedAlert(alertId) {

@@ -1,3 +1,15 @@
+import {
+  buildCardSparklineSvg,
+  matchesOddsBand,
+  renderBriefingHistoryChart,
+  renderCorridorMatrix,
+  renderDecayScatterPlot,
+  renderFeaturedMoversStrip,
+  renderOddsHistogram,
+  renderProbabilityWaterfall,
+  renderTierBreakdownCard,
+  renderWeatherTelemetryViz,
+} from "/charts.js";
 import { createOntarioMapController } from "/map.js";
 
 const ONTARIO_TIMEZONE = "America/Toronto";
@@ -30,10 +42,13 @@ const TREND_LABELS = {
 const state = {
   snapshot: null,
   selectedRegion: "ALL",
+  selectedTier: "ALL",
+  selectedBand: "ALL",
   searchQuery: "",
   sortBy: "odds",
   oddsFormat: "pct",
   selectedAlertId: null,
+  analyticsExpanded: true,
 };
 
 const torontoTimeFmt = new Intl.DateTimeFormat("en-CA", {
@@ -51,8 +66,17 @@ const els = {
   activeCountText: document.getElementById("active-count-text"),
   pctBtn: document.getElementById("odds-format-pct"),
   americanBtn: document.getElementById("odds-format-american"),
+  toggleAnalyticsBtn: document.getElementById("toggle-analytics-btn"),
+  analyticsBody: document.getElementById("analytics-body"),
+  featuredMoversStrip: document.getElementById("featured-movers-strip"),
+  vizTierBreakdown: document.getElementById("viz-tier-breakdown"),
+  vizOddsHistogram: document.getElementById("viz-odds-histogram"),
+  vizCorridorMatrix: document.getElementById("viz-corridor-matrix"),
+  vizDecayScatter: document.getElementById("viz-decay-scatter"),
   searchInput: document.getElementById("alert-search"),
   sortSelect: document.getElementById("alert-sort"),
+  resetFiltersWrap: document.getElementById("reset-filters-wrap"),
+  resetFiltersBtn: document.getElementById("reset-filters-btn"),
   regionPills: document.getElementById("region-pills"),
   boardSummary: document.getElementById("board-summary"),
   emptyState: document.getElementById("empty-state"),
@@ -65,12 +89,16 @@ const els = {
   mapCanvas: document.getElementById("map-canvas"),
   mapMeta: document.getElementById("map-meta"),
   dialog: document.getElementById("briefing-dialog"),
+  briefingCloseForm: document.getElementById("briefing-close-form"),
   briefingKicker: document.getElementById("briefing-kicker"),
   briefingTitle: document.getElementById("briefing-title"),
   briefingSubtitle: document.getElementById("briefing-subtitle"),
   briefingMetrics: document.getElementById("briefing-metrics"),
+  briefingHistoryChart: document.getElementById("briefing-history-chart"),
+  briefingWaterfall: document.getElementById("briefing-waterfall"),
   briefingHeadline: document.getElementById("briefing-headline"),
   briefingRationale: document.getElementById("briefing-rationale"),
+  briefingWeatherViz: document.getElementById("briefing-weather-viz"),
   briefingWeatherSummary: document.getElementById("briefing-weather-summary"),
   briefingWeatherNotes: document.getElementById("briefing-weather-notes"),
   briefingConsiderations: document.getElementById("briefing-considerations"),
@@ -111,44 +139,13 @@ function formatTrendLabel(alert) {
   return base;
 }
 
-function buildSparklineSvg(history) {
-  const svgNs = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(svgNs, "svg");
-  svg.setAttribute("viewBox", "0 0 88 24");
-  svg.setAttribute("class", "sparkline-svg");
-  svg.setAttribute("aria-hidden", "true");
-
-  const points =
-    Array.isArray(history) && history.length > 0
-      ? history
-      : [{ refind_probability: 0.5 }];
-
-  const coords = points.map((pt, index) => {
-    const x =
-      points.length === 1 ? 44 : Math.round((index / (points.length - 1)) * 82) + 3;
-    const clamped = Math.min(1, Math.max(0, Number(pt.refind_probability ?? 0.5)));
-    const y = Math.round((1 - clamped) * 18) + 3;
-    return `${x},${y}`;
-  });
-
-  const polyline = document.createElementNS(svgNs, "polyline");
-  polyline.setAttribute("fill", "none");
-  polyline.setAttribute("stroke", "#38bdf8");
-  polyline.setAttribute("stroke-width", "2");
-  polyline.setAttribute("stroke-linecap", "round");
-  polyline.setAttribute("stroke-linejoin", "round");
-  polyline.setAttribute("points", coords.length === 1 ? `4,${coords[0].split(",")[1]} 84,${coords[0].split(",")[1]}` : coords.join(" "));
-  svg.appendChild(polyline);
-
-  const lastPair = coords[coords.length - 1].split(",");
-  const dot = document.createElementNS(svgNs, "circle");
-  dot.setAttribute("cx", lastPair[0]);
-  dot.setAttribute("cy", lastPair[1]);
-  dot.setAttribute("r", "2.6");
-  dot.setAttribute("fill", "#34d399");
-  svg.appendChild(dot);
-
-  return svg;
+function hasActiveFilters() {
+  return (
+    state.selectedRegion !== "ALL" ||
+    state.selectedTier !== "ALL" ||
+    state.selectedBand !== "ALL" ||
+    state.searchQuery.trim() !== ""
+  );
 }
 
 function getFilteredAlerts() {
@@ -157,6 +154,12 @@ function getFilteredAlerts() {
 
   const filtered = alerts.filter((alert) => {
     if (state.selectedRegion !== "ALL" && alert.ontario_region !== state.selectedRegion) {
+      return false;
+    }
+    if (state.selectedTier !== "ALL" && alert.rarity_tier !== state.selectedTier) {
+      return false;
+    }
+    if (!matchesOddsBand(alert.refind_probability, state.selectedBand)) {
       return false;
     }
     if (!query) return true;
@@ -187,6 +190,18 @@ function getFilteredAlerts() {
   });
 }
 
+function selectAndOpenAlert(alert, { scrollIntoView = false } = {}) {
+  if (!alert) return;
+  state.selectedAlertId = alert.alert_id;
+  renderAll();
+  mapController.setSelectedAlert(alert.alert_id);
+  if (scrollIntoView) {
+    const card = els.oddsList.querySelector(`[data-alert-id="${CSS.escape(alert.alert_id)}"]`);
+    card?.scrollIntoView({ block: "nearest" });
+  }
+  openBriefingDialog(alert);
+}
+
 function renderHeaderAndPills() {
   const snapshot = state.snapshot;
   const alerts = snapshot?.alerts ?? [];
@@ -197,6 +212,10 @@ function renderHeaderAndPills() {
     els.freshnessText.textContent = `Updated ${formatTorontoTimestamp(snapshot.generated_at)} (${formatRelativeAge(snapshot.generated_at)})`;
     const noun = alerts.length === 1 ? "alert" : "alerts";
     els.activeCountText.textContent = `${alerts.length} active ${noun}`;
+  }
+
+  if (els.resetFiltersWrap) {
+    els.resetFiltersWrap.hidden = !hasActiveFilters();
   }
 
   const counts = new Map();
@@ -235,6 +254,52 @@ function renderHeaderAndPills() {
   els.regionPills.replaceChildren(...pillNodes);
 }
 
+function renderAnalyticsDeck(filteredAlerts) {
+  const allAlerts = state.snapshot?.alerts ?? [];
+  const regions = state.snapshot?.regions?.length ? state.snapshot.regions : FALLBACK_REGIONS;
+  const regionScopedAlerts =
+    state.selectedRegion === "ALL"
+      ? allAlerts
+      : allAlerts.filter((a) => a.ontario_region === state.selectedRegion);
+
+  renderFeaturedMoversStrip(els.featuredMoversStrip, filteredAlerts.length ? filteredAlerts : allAlerts, {
+    oddsFormat: state.oddsFormat,
+    selectedAlertId: state.selectedAlertId,
+    onSelectAlert: (alert) => selectAndOpenAlert(alert, { scrollIntoView: true }),
+  });
+
+  renderTierBreakdownCard(els.vizTierBreakdown, regionScopedAlerts, {
+    selectedTier: state.selectedTier,
+    onSelectTier: (tier) => {
+      state.selectedTier = tier;
+      renderAll();
+    },
+  });
+
+  renderOddsHistogram(els.vizOddsHistogram, regionScopedAlerts, {
+    selectedBand: state.selectedBand,
+    onSelectBand: (band) => {
+      state.selectedBand = band;
+      renderAll();
+    },
+  });
+
+  renderCorridorMatrix(els.vizCorridorMatrix, allAlerts, regions, {
+    selectedRegion: state.selectedRegion,
+    onSelectRegion: (region) => {
+      state.selectedRegion = region;
+      renderAll();
+      mapController.focusRegion(region);
+    },
+  });
+
+  renderDecayScatterPlot(els.vizDecayScatter, filteredAlerts, {
+    generatedAt: state.snapshot?.generated_at ?? null,
+    selectedAlertId: state.selectedAlertId,
+    onSelectAlert: (alert) => selectAndOpenAlert(alert, { scrollIntoView: true }),
+  });
+}
+
 function createFactorChip(factor) {
   const chip = document.createElement("span");
   chip.className = "factor-chip";
@@ -254,9 +319,13 @@ function createFactorChip(factor) {
 
 function createAlertCard(alert) {
   const li = document.createElement("li");
-  li.className = "odds-card";
-  li.dataset.alertId = alert.alert_id;
-  li.dataset.selected = String(state.selectedAlertId === alert.alert_id);
+  li.className = "odds-list-item";
+
+  const article = document.createElement("article");
+  article.className = "odds-card";
+  article.dataset.alertId = alert.alert_id;
+  article.dataset.tier = alert.rarity_tier;
+  article.dataset.selected = String(state.selectedAlertId === alert.alert_id);
 
   const top = document.createElement("div");
   top.className = "card-top";
@@ -296,12 +365,17 @@ function createAlertCard(alert) {
 
   speciesBlock.append(badgeRow, title, sci);
 
-  const oddsBox = document.createElement("div");
-  oddsBox.className = "odds-box";
+  const oddsTile = document.createElement("button");
+  oddsTile.type = "button";
+  oddsTile.className = "odds-tile";
+  oddsTile.setAttribute(
+    "aria-label",
+    `Open Desk Briefing for ${alert.common_name}, ${formatProbabilityPct(alert.refind_probability)} (${alert.implied_odds})`,
+  );
 
-  const primaryOdds = document.createElement("div");
+  const primaryOdds = document.createElement("span");
   primaryOdds.className = "odds-primary tabular";
-  const secondaryOdds = document.createElement("div");
+  const secondaryOdds = document.createElement("span");
   secondaryOdds.className = "odds-secondary tabular";
 
   if (state.oddsFormat === "american") {
@@ -311,8 +385,9 @@ function createAlertCard(alert) {
     primaryOdds.textContent = formatProbabilityPct(alert.refind_probability);
     secondaryOdds.textContent = `Line ${alert.implied_odds}`;
   }
-  oddsBox.append(primaryOdds, secondaryOdds);
-  top.append(speciesBlock, oddsBox);
+  oddsTile.append(primaryOdds, secondaryOdds);
+  oddsTile.addEventListener("click", () => selectAndOpenAlert(alert));
+  top.append(speciesBlock, oddsTile);
 
   const meter = document.createElement("div");
   meter.className = "prob-meter";
@@ -323,7 +398,7 @@ function createAlertCard(alert) {
   fill.className = "prob-fill";
   fill.style.setProperty("--prob-pct", `${Math.round(alert.refind_probability * 100)}%`);
   track.appendChild(fill);
-  meter.append(track, buildSparklineSvg(alert.probability_history));
+  meter.append(track, buildCardSparklineSvg(alert.probability_history, alert.trend_direction));
 
   const loc = document.createElement("p");
   loc.className = "card-location";
@@ -359,7 +434,7 @@ function createAlertCard(alert) {
   locateBtn.setAttribute("aria-label", `Locate ${alert.common_name} on map`);
   locateBtn.addEventListener("click", () => {
     state.selectedAlertId = alert.alert_id;
-    renderBoard();
+    renderAll();
     setMobileView("map");
     mapController.focusAlert(alert);
   });
@@ -367,23 +442,19 @@ function createAlertCard(alert) {
   const briefingBtn = document.createElement("button");
   briefingBtn.type = "button";
   briefingBtn.className = "action-btn action-btn-primary";
-  briefingBtn.textContent = `Desk Briefing`;
+  briefingBtn.textContent = "Desk Briefing";
   briefingBtn.setAttribute("aria-label", `Desk Briefing for ${alert.common_name}`);
-  briefingBtn.addEventListener("click", () => {
-    state.selectedAlertId = alert.alert_id;
-    renderBoard();
-    mapController.setSelectedAlert(alert.alert_id);
-    openBriefingDialog(alert);
-  });
+  briefingBtn.addEventListener("click", () => selectAndOpenAlert(alert));
 
   actions.append(locateBtn, briefingBtn);
 
-  li.append(top, meter, loc, meta, factorsRow, actions);
+  article.append(top, meter, loc, meta, factorsRow, actions);
+  li.appendChild(article);
   return li;
 }
 
-function renderBoard() {
-  const filtered = getFilteredAlerts();
+function renderBoard(preFiltered = null) {
+  const filtered = preFiltered ?? getFilteredAlerts();
   const total = state.snapshot?.alerts?.length ?? 0;
   mapController.setAlerts(filtered);
   mapController.setSelectedAlert(state.selectedAlertId);
@@ -401,7 +472,7 @@ function renderBoard() {
     els.emptyStateMessage.textContent =
       total === 0
         ? state.snapshot?.message ?? "Next scheduled CA-ON check runs every 30 minutes."
-        : "Try clearing your search query or selecting All Ontario.";
+        : "Try clearing your search query or clicking Reset All Filters.";
     els.oddsList.replaceChildren();
     return;
   }
@@ -410,7 +481,10 @@ function renderBoard() {
   els.oddsList.replaceChildren(...filtered.map(createAlertCard));
 }
 
+let lastOpenedAlertId = null;
+
 function openBriefingDialog(alert) {
+  lastOpenedAlertId = alert.alert_id;
   const briefing = alert.briefing ?? {
     headline: `${alert.common_name} at ${alert.hotspot_name}.`,
     odds_rationale: "Deterministic refind probability computed from recent checklists.",
@@ -447,6 +521,10 @@ function openBriefingDialog(alert) {
     createMetric("Momentum", formatTrendLabel(alert)),
   );
 
+  renderBriefingHistoryChart(els.briefingHistoryChart, alert);
+  renderProbabilityWaterfall(els.briefingWaterfall, alert);
+  renderWeatherTelemetryViz(els.briefingWeatherViz, alert.weather ?? null);
+
   els.briefingHeadline.textContent = briefing.headline;
   els.briefingRationale.textContent = briefing.odds_rationale;
   els.briefingWeatherSummary.textContent =
@@ -455,12 +533,60 @@ function openBriefingDialog(alert) {
   els.briefingConsiderations.textContent = briefing.field_considerations;
   els.briefingMeta.textContent = `Generated ${formatTorontoTimestamp(briefing.generated_at)}`;
 
+  els.dialog.removeAttribute("data-closing");
   if (!els.dialog.open) {
     els.dialog.showModal();
   }
 }
 
-function installDialogFallback() {
+let supportsDisplayTransition;
+function canTransitionDisplay() {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (!window.CSS?.supports?.("transition-behavior", "allow-discrete") || !document.body) {
+    return false;
+  }
+  const probe = document.createElement("div");
+  probe.style.cssText = "transition: display 1s allow-discrete !important; display: block;";
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = "none";
+  supportsDisplayTransition = getComputedStyle(probe).display === "block";
+  probe.remove();
+  return supportsDisplayTransition;
+}
+
+function supportsTopLayerExit() {
+  return window.CSS?.supports?.("overlay", "auto") && canTransitionDisplay();
+}
+
+async function closeTopLayer(dialog) {
+  if (!dialog?.open) return;
+  if (!supportsTopLayerExit()) {
+    dialog.setAttribute("data-closing", "");
+    const animations = dialog.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
+    }
+    if (!dialog.hasAttribute("data-closing")) return;
+    dialog.removeAttribute("data-closing");
+  }
+  dialog.close();
+}
+
+function installDialogHandlers() {
+  els.dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeTopLayer(els.dialog);
+  });
+
+  els.briefingCloseForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    closeTopLayer(els.dialog);
+  });
+
   if ("closedBy" in HTMLDialogElement.prototype) {
     return;
   }
@@ -479,7 +605,7 @@ function installDialogFallback() {
   });
   els.dialog.addEventListener("pointerup", (event) => {
     if (pressedOutside && isOutsideDialog(event, els.dialog)) {
-      els.dialog.close();
+      closeTopLayer(els.dialog);
     }
     pressedOutside = false;
   });
@@ -502,11 +628,7 @@ const mapController = createOntarioMapController({
   onSelectAlert: (alertId) => {
     const match = (state.snapshot?.alerts ?? []).find((item) => item.alert_id === alertId);
     if (!match) return;
-    state.selectedAlertId = alertId;
-    renderBoard();
-    const card = els.oddsList.querySelector(`[data-alert-id="${CSS.escape(alertId)}"]`);
-    card?.scrollIntoView({ block: "nearest" });
-    openBriefingDialog(match);
+    selectAndOpenAlert(match, { scrollIntoView: true });
   },
 });
 
@@ -514,8 +636,10 @@ els.viewBtnBoard?.addEventListener("click", () => setMobileView("board"));
 els.viewBtnMap?.addEventListener("click", () => setMobileView("map"));
 
 function renderAll() {
+  const filtered = getFilteredAlerts();
   renderHeaderAndPills();
-  renderBoard();
+  renderAnalyticsDeck(filtered);
+  renderBoard(filtered);
 }
 
 async function loadBoard() {
@@ -540,19 +664,40 @@ els.pctBtn.addEventListener("click", () => {
   state.oddsFormat = "pct";
   els.pctBtn.setAttribute("aria-pressed", "true");
   els.americanBtn.setAttribute("aria-pressed", "false");
-  renderBoard();
+  renderAll();
 });
 
 els.americanBtn.addEventListener("click", () => {
   state.oddsFormat = "american";
   els.pctBtn.setAttribute("aria-pressed", "false");
   els.americanBtn.setAttribute("aria-pressed", "true");
-  renderBoard();
+  renderAll();
+});
+
+els.toggleAnalyticsBtn?.addEventListener("click", () => {
+  state.analyticsExpanded = !state.analyticsExpanded;
+  els.toggleAnalyticsBtn.setAttribute("aria-expanded", String(state.analyticsExpanded));
+  els.toggleAnalyticsBtn.textContent = state.analyticsExpanded
+    ? "Hide Analytics"
+    : "Show Analytics";
+  if (els.analyticsBody) {
+    els.analyticsBody.hidden = !state.analyticsExpanded;
+  }
+});
+
+els.resetFiltersBtn?.addEventListener("click", () => {
+  state.selectedRegion = "ALL";
+  state.selectedTier = "ALL";
+  state.selectedBand = "ALL";
+  state.searchQuery = "";
+  if (els.searchInput) els.searchInput.value = "";
+  renderAll();
+  mapController.focusRegion("ALL");
 });
 
 els.searchInput.addEventListener("input", (event) => {
   state.searchQuery = event.target.value;
-  renderBoard();
+  renderAll();
 });
 
 els.sortSelect.addEventListener("change", (event) => {
@@ -561,8 +706,18 @@ els.sortSelect.addEventListener("change", (event) => {
 });
 
 els.dialog.addEventListener("close", () => {
+  els.dialog.removeAttribute("data-closing");
   els.dialog.returnValue = "";
+  if (lastOpenedAlertId) {
+    const targetBtn = els.oddsList.querySelector(
+      `[data-alert-id="${CSS.escape(lastOpenedAlertId)}"] .action-btn-primary`,
+    );
+    if (targetBtn instanceof HTMLElement) {
+      targetBtn.focus({ preventScroll: true });
+    }
+  }
+  lastOpenedAlertId = null;
 });
 
-installDialogFallback();
+installDialogHandlers();
 loadBoard();

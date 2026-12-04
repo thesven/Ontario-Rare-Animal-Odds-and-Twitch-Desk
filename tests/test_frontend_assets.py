@@ -28,12 +28,25 @@ def test_index_html_semantic_structure_and_native_dialog() -> None:
     assert "integrity=" in html
     assert 'id="view-btn-board"' in html
     assert 'id="view-btn-map"' in html
+    assert 'id="featured-movers-strip"' in html
+    assert 'id="analytics-body"' in html
+    assert 'id="briefing-history-chart"' in html
+    assert 'id="briefing-waterfall"' in html
+    assert 'id="briefing-weather-viz"' in html
 
 
 def test_styles_css_modern_dialog_scroll_containment_and_tokens() -> None:
     css = (PUBLIC_DIR / "styles.css").read_text(encoding="utf-8")
 
     assert "color-scheme: dark;" in css
+    assert "--accent-gold:" in css
+    assert "--brand-plum:" in css
+    assert "--in-oklab:" in css
+    assert "@media (forced-colors: active)" in css
+    assert "transition-behavior: allow-discrete;" in css
+    assert ".odds-list > li:nth-child(n + 7)" in css
+    assert "content-visibility: auto;" in css
+    assert "contain-intrinsic-size:" in css
     assert "dialog.briefing-drawer:modal" in css
     assert "overscroll-behavior: contain;" in css
     assert "dialog.briefing-drawer::backdrop" in css
@@ -54,7 +67,29 @@ def test_app_js_covers_all_9_regions_and_modern_apis() -> None:
     assert "America/Toronto" in js
     assert "showModal()" in js
     assert "closedBy" in js
+    assert 'from "/charts.js"' in js
     assert 'from "/map.js"' in js
+
+
+def test_charts_js_exports_data_visualizations_and_accessible_svgs() -> None:
+    charts_js = (PUBLIC_DIR / "charts.js").read_text(encoding="utf-8")
+
+    expected_exports = (
+        "export function renderFeaturedMoversStrip",
+        "export function renderTierBreakdownCard",
+        "export function renderOddsHistogram",
+        "export function renderCorridorMatrix",
+        "export function renderDecayScatterPlot",
+        "export function buildCardSparklineSvg",
+        "export function renderProbabilityWaterfall",
+        "export function renderBriefingHistoryChart",
+        "export function renderWeatherTelemetryViz",
+    )
+    for export_sig in expected_exports:
+        assert export_sig in charts_js
+    assert 'role: "img"' in charts_js
+    assert 'svgEl("title"' in charts_js
+    assert "innerHTML" not in charts_js
 
 
 def test_map_js_bounds_match_python_single_source_of_truth() -> None:

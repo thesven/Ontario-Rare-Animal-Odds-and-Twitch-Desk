@@ -23,10 +23,31 @@
     <a href="#main-heading" class="skip-link visually-hidden">Skip to live odds board</a>
 
     <header class="desk-header">
+      <div class="brand-crown-bar" aria-hidden="true"></div>
       <div class="desk-header-inner">
-        <div class="desk-brand">
-          <p class="desk-eyebrow">CA-ON · REAL-TIME FIELD TELEMETRY</p>
-          <h1 id="main-heading" tabindex="-1">Ontario Rare Bird Odds &amp; Twitch Desk</h1>
+        <div class="desk-brand-lockup">
+          <svg
+            class="brand-crest"
+            viewBox="0 0 40 40"
+            width="40"
+            height="40"
+            aria-hidden="true"
+          >
+            <polygon
+              points="20,2 37,11 37,29 20,38 3,29 3,11"
+              fill="#2b1a3d"
+              stroke="#f9b200"
+              stroke-width="2"
+            />
+            <path
+              d="M11 23 L17 14 L23 19 L29 12 L25 25 L19 21 L14 27 Z"
+              fill="#f9b200"
+            />
+          </svg>
+          <div class="desk-brand">
+            <p class="desk-eyebrow">CA-ON · LIVE BIRDING SPORTSBOOK &amp; TELEMETRY</p>
+            <h1 id="main-heading" tabindex="-1">Ontario Rare Bird Odds &amp; Twitch Desk</h1>
+          </div>
         </div>
 
         <div class="desk-telemetry-bar">
@@ -60,6 +81,39 @@
     </header>
 
     <main class="desk-main">
+      <section class="analytics-deck" aria-labelledby="analytics-heading">
+        <div class="section-bar">
+          <div>
+            <h2 id="analytics-heading" class="section-title">Ontario Market Pulse &amp; Telemetry</h2>
+            <p class="section-meta" id="analytics-subtitle">
+              Real-time refind odds distribution, corridor density, and recency decay across CA-ON
+            </p>
+          </div>
+          <button
+            type="button"
+            id="toggle-analytics-btn"
+            class="ghost-btn"
+            aria-expanded="true"
+            aria-controls="analytics-body"
+          >
+            Hide Analytics
+          </button>
+        </div>
+
+        <div
+          id="featured-movers-strip"
+          class="featured-movers-strip"
+          aria-label="Featured Ontario lines"
+        ></div>
+
+        <div id="analytics-body" class="analytics-grid">
+          <article id="viz-tier-breakdown" class="viz-panel"></article>
+          <article id="viz-odds-histogram" class="viz-panel"></article>
+          <article id="viz-corridor-matrix" class="viz-panel"></article>
+          <article id="viz-decay-scatter" class="viz-panel"></article>
+        </div>
+      </section>
+
       <section class="controls-panel" aria-label="Board filters">
         <search class="controls-search">
           <div class="controls-row">
@@ -81,6 +135,12 @@
                 <option value="recent">Most Recent</option>
                 <option value="confirmed">Most Confirmed</option>
               </select>
+            </div>
+            <div class="field-group field-group-reset" id="reset-filters-wrap" hidden>
+              <span class="field-label" aria-hidden="true">Active Filters</span>
+              <button type="button" id="reset-filters-btn" class="reset-btn">
+                Reset All Filters
+              </button>
             </div>
           </div>
 
@@ -168,8 +228,14 @@
             <h1 id="briefing-title" class="briefing-title">Species Briefing</h1>
             <p class="briefing-subtitle" id="briefing-subtitle"></p>
           </div>
-          <form method="dialog">
-            <button type="submit" class="close-btn" aria-label="Close briefing drawer" autofocus>
+          <form method="dialog" id="briefing-close-form">
+            <button
+              type="submit"
+              id="briefing-close-btn"
+              class="close-btn"
+              aria-label="Close briefing drawer"
+              autofocus
+            >
               Close
             </button>
           </form>
@@ -178,6 +244,16 @@
         <div class="briefing-metrics" id="briefing-metrics"></div>
 
         <div class="briefing-body">
+          <section class="briefing-block">
+            <h2>Line Movement History</h2>
+            <div id="briefing-history-chart"></div>
+          </section>
+
+          <section class="briefing-block">
+            <h2>Model Odds Waterfall</h2>
+            <div id="briefing-waterfall"></div>
+          </section>
+
           <section class="briefing-block">
             <h2>Headline Assessment</h2>
             <p id="briefing-headline" class="briefing-lead"></p>
@@ -189,7 +265,8 @@
           </section>
 
           <section class="briefing-block">
-            <h2>Weather &amp; Habitat Context</h2>
+            <h2>Micro-Weather &amp; Wind Telemetry</h2>
+            <div id="briefing-weather-viz"></div>
             <p id="briefing-weather-summary" class="weather-strip"></p>
             <p id="briefing-weather-notes"></p>
           </section>
