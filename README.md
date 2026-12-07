@@ -1,15 +1,48 @@
-# Ontario Rare Bird Odds & Twitch Desk
+# Ontario Wildlife & Rare Bird Odds Desk
 
-Real-time birding intelligence and refind-probability ("odds") board for notable and rare bird sightings across Ontario (`CA-ON`), built on Cloudflare's Free Tier with Python Workers, D1, Workers KV, Cron Triggers, Static Assets, and event-gated OpenAI structured JSON briefings.
+Real-time wildlife sightings and refind-probability ("odds") board across Ontario (`CA-ON`), running on **Cloudflare Python Workers**, **D1**, **Workers KV**, **Cron Triggers**, and **Static Assets** with event-gated **OpenAI** structured JSON briefings.
 
-See [docs/PRD.md](docs/PRD.md) for the full product specification, [docs/STORIES.md](docs/STORIES.md) for the ordered V1 implementation stories, and [AGENTS.md](AGENTS.md) for agent commands and engineering rules.
+**Live site:** [wildlife-twitch.mikesvendsen.net](https://wildlife-twitch.mikesvendsen.net/)
+
+## Key Features
+
+- **Multi-Source Wildlife Ingestion:** Pulls notable bird observations from **eBird API 2.0**, photo-backed sightings across 4 taxa (**Birds**, **Mammals**, **Amphibians**, **Insects**) from **iNaturalist v1**, and local weather context from **Open-Meteo** every 30 minutes.
+- **Deterministic Refind Odds:** Computes recency-weighted refind probabilities, American odds equivalents, and line-movement trends across 9 Ontario corridors (`CA-ON-*`) in pure Python (`src/twitch_desk/`).
+- **Event-Gated AI Briefings:** Calls OpenAI (`gpt-4.1-mini` structured JSON outputs) *only* during scheduled cron runs when a new alert appears or `refind_probability` shifts past threshold—never on visitor requests.
+- **Zero-Origin-Hit Visitor Reads:** Visitor traffic on `/api/board` reads exclusively from pre-computed **Workers KV** snapshots with `ETag` (`304`) and `stale-while-revalidate` headers, triggering **0** upstream API, D1, or LLM calls per visit.
+- **Interactive Edge Frontend:** Dark-mode editorial UI with self-hosted typography, MapLibre GL corridor map, SVG market telemetry charts, and a native `<dialog>` species briefing drawer.
+- **Privacy-First Telemetry:** Optional GA4 instrumentation (`public/analytics.js`) respecting `Do Not Track`, `Global Privacy Control`, and `localhost` exclusion ([docs/ANALYTICS.md](docs/ANALYTICS.md)).
 
 ## Architecture Overview
 
-- **Edge API & Cron (`src/entry.py`):** Cloudflare Python Worker (`WorkerEntrypoint`) serving `/api/health`, `/api/board` (read directly from Workers KV), static assets from `public/`, and a `scheduled` cron trigger for background ingestion.
-- **Domain Logic (`src/twitch_desk/`):** Pure-Python scoring, implied odds calculation, state-change detection, and snapshot serialization—testable natively with `pytest`.
-- **Persistence (`migrations/`):** Cloudflare D1 (SQLite) tables for normalized alerts, probability history snapshots, and cached AI briefings.
-- **Frontend (`public/`):** Single-page web UI served via Cloudflare Workers Static Assets.
+```text
+Cron (*/30 * * * *)
+  ├── eBird API 2.0 (CA-ON notable birds)
+  ├── iNaturalist v1 (Aves, Mammalia, Amphibia, Insecta w/ photos)
+  └── Open-Meteo (local weather telemetry)
+        │
+        ▼
+Cloudflare Python Worker (src/entry.py + src/twitch_desk/)
+  ├── Normalize, cross-source merge & deterministic scoring
+  ├── Persist state, odds history & cached briefings -> Cloudflare D1
+  ├── Generate event-gated briefings -> OpenAI (only on new/shifted lines)
+  └── Publish pre-computed board snapshot -> Workers KV (BOARD_KV)
+        │
+        ▼
+Visitor Requests (https://wildlife-twitch.mikesvendsen.net/)
+  ├── /           -> Static Assets (public/)
+  ├── /api/board  -> Workers KV snapshot (0 D1 / API / LLM calls)
+  └── /api/config -> Public runtime config (GA4 Measurement ID)
+```
+
+## Repository Layout
+
+- `src/entry.py`: Cloudflare `WorkerEntrypoint` (`fetch` edge API + `scheduled` cron trigger)
+- `src/twitch_desk/`: Pure-Python domain package (`board.py`, `briefing.py`, `config.py`, `ebird.py`, `inaturalist.py`, `merge.py`, `models.py`, `pipeline.py`, `regions.py`, `scoring.py`, `storage.py`, `weather.py`)
+- `public/`: Single-page frontend (`index.html`, `app.js`, `charts.js`, `map.js`, `analytics.js`, `styles.css`, self-hosted `fonts/`)
+- `migrations/`: Cloudflare D1 SQLite migrations (`0001`–`0004`)
+- `tests/`: `pytest` unit, Worker handler, end-to-end pipeline, and frontend contract tests
+- `docs/`: [PRD.md](docs/PRD.md), [STORIES.md](docs/STORIES.md), and [ANALYTICS.md](docs/ANALYTICS.md)
 
 ## Local Setup
 
@@ -23,6 +56,7 @@ See [docs/PRD.md](docs/PRD.md) for the full product specification, [docs/STORIES
 
    ```bash
    cp .dev.vars.example .dev.vars
+   # Add your EBIRD_API_KEY (required) and OPENAI_API_KEY (optional; deterministic fallback used if omitted)
    ```
 
 3. Apply local D1 migrations:
@@ -31,19 +65,22 @@ See [docs/PRD.md](docs/PRD.md) for the full product specification, [docs/STORIES
    npx --yes wrangler d1 migrations apply DB --local -y
    ```
 
-4. Run the Worker locally:
+4. Sync Worker runtime modules and run locally:
 
    ```bash
+   uv run pywrangler sync
    uv run pywrangler dev
    ```
 
-5. Trigger the local cron handler:
+5. Trigger the local cron handler to populate local D1 and KV:
 
    ```bash
    curl "http://localhost:8787/cdn-cgi/local/scheduled"
    ```
 
 ## Verification
+
+Run the full test and quality suite:
 
 ```bash
 uv run pytest
@@ -52,19 +89,41 @@ uv run pyright
 uv run vulture && uv run deptry .
 ```
 
-## AI Coding Agents (Antigravity, OpenAI Codex, Claude Code)
+## Deploying to Cloudflare
 
-All three agents share the same instructions, hook scripts, and workspace skills:
+`wrangler.jsonc` intentionally uses placeholder IDs (`00000000...`) for `BOARD_KV` and `DB` so account-specific resource IDs are not committed. To deploy to your own Cloudflare account:
 
-| Capability | Antigravity | OpenAI Codex | Claude Code |
-|---|---|---|---|
-| Instructions | `AGENTS.md` | `AGENTS.md` | `CLAUDE.md` (`@AGENTS.md`) |
-| Lifecycle Hooks | `.agents/hooks.json` | `.codex/hooks.json` | `.claude/settings.json` |
-| Shared Hook Scripts | `.agents/hooks/` | `.agents/hooks/` | `.agents/hooks/` |
-| Secret & Command Guards | `guard.sh` (`run_command` + `read_file`) | `.codex/rules/guard.rules` + `guard.sh` | `permissions.deny` + `guard.sh` |
-| Workspace Skills | `.agents/skills/` | `.agents/skills/` | `.claude/skills/` (symlinked) |
-| Context7 MCP | Global/plugin config | `.codex/config.toml` | `.mcp.json` |
+1. Create a D1 database (`ontario-twitch-desk-db`) and KV namespace (`BOARD_KV`) in Cloudflare and update their IDs in your local/deploy config.
+2. Apply remote D1 migrations:
 
-- **Antigravity:** Enable the Context7 and Cloudflare plugins if not already active globally.
-- **OpenAI Codex:** Trust this repository and approve project hooks (`/hooks`) on first session.
-- **Claude Code:** Install `pyright` globally (`npm i -g pyright`) if using `pyright-lsp`.
+   ```bash
+   npx --yes wrangler d1 migrations apply DB --remote -y
+   ```
+
+3. Set production secrets:
+
+   ```bash
+   npx --yes wrangler secret put EBIRD_API_KEY
+   npx --yes wrangler secret put OPENAI_API_KEY
+   ```
+
+4. Deploy:
+
+   ```bash
+   uv run pywrangler sync
+   uv run pywrangler deploy
+   ```
+
+## Data Attribution
+
+- **eBird API 2.0:** Notable and rare bird observations for `CA-ON`.
+- **iNaturalist API v1:** Community wildlife observations with photos across `Aves`, `Mammalia`, `Amphibia`, and `Insecta`.
+- **Open-Meteo:** Weather forecast data used under **CC-BY 4.0**.
+
+## AI Coding Agents
+
+Antigravity, OpenAI Codex, and Claude Code share the same project instructions ([AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md)), lifecycle hooks (`.agents/hooks/`), and guardrails.
+
+## License
+
+[MIT](LICENSE)
