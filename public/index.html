@@ -5,7 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>Ontario Wildlife &amp; Rare Bird Odds Desk · CA-ON</title>
+    <title>Ontario Wildlife &amp; Rare Bird Odds Desk</title>
+    <link
+      rel="preload"
+      href="/fonts/space-grotesk-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/instrument-sans-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link
       rel="stylesheet"
       href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.2.0/dist/maplibre-gl.css"
@@ -38,27 +52,29 @@
           >
             <polygon
               points="20,2 37,11 37,29 20,38 3,29 3,11"
-              fill="#1b1824"
-              stroke="#d4af64"
-              stroke-width="1.6"
+              fill="#191522"
+              stroke="#d6b168"
+              stroke-width="1.5"
+            />
+            <polygon
+              points="20,7 31,14 27,27 20,22 13,27 9,14"
+              fill="#4e1d46"
             />
             <path
-              d="M11 23 L17 14 L23 19 L29 12 L25 25 L19 21 L14 27 Z"
-              fill="#e6c98a"
+              d="M9 21 L18 12 L21 16 L31 10 L25 26 L20 20 L13 27 Z"
+              fill="#d6b168"
             />
           </svg>
           <div class="desk-brand">
-            <p class="desk-eyebrow">CA-ON · LIVE MULTI-TAXA SPORTSBOOK &amp; TELEMETRY</p>
             <h1 id="main-heading" tabindex="-1">Ontario Wildlife &amp; Rare Bird Odds Desk</h1>
           </div>
         </div>
 
         <div class="desk-telemetry-bar">
-          <div class="status-pill" id="freshness-pill">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="freshness-text">Syncing snapshot…</span>
+          <div class="telemetry-readout" id="freshness-pill">
+            <span id="freshness-text">Syncing snapshot...</span>
           </div>
-          <div class="status-pill" id="count-pill">
+          <div class="telemetry-readout" id="count-pill">
             <span class="tabular" id="active-count-text">0 alerts</span>
           </div>
           <div class="odds-toggle" role="group" aria-label="Odds display format">
@@ -68,7 +84,7 @@
               class="toggle-btn"
               aria-pressed="true"
             >
-              % Probability
+              Probability (%)
             </button>
             <button
               type="button"
@@ -76,7 +92,7 @@
               class="toggle-btn"
               aria-pressed="false"
             >
-              American Odds
+              American odds
             </button>
           </div>
         </div>
@@ -94,9 +110,9 @@
       <section class="analytics-deck" aria-labelledby="analytics-heading">
         <div class="section-bar">
           <div>
-            <h2 id="analytics-heading" class="section-title">Ontario Market Pulse &amp; Telemetry</h2>
+            <h2 id="analytics-heading" class="section-title">Ontario refind market</h2>
             <p class="section-meta" id="analytics-subtitle">
-              Real-time refind odds distribution, corridor density, and recency decay across CA-ON
+              Every active line by refind probability, corridor, taxon, and recency
             </p>
           </div>
           <button
@@ -106,21 +122,20 @@
             aria-expanded="true"
             aria-controls="analytics-body"
           >
-            Hide Analytics
+            Hide telemetry
           </button>
         </div>
 
-        <div
-          id="featured-movers-strip"
-          class="featured-movers-strip"
-          aria-label="Featured Ontario lines"
-        ></div>
-
         <div id="analytics-body" class="analytics-grid">
-          <article id="viz-tier-breakdown" class="viz-panel"></article>
-          <article id="viz-odds-histogram" class="viz-panel"></article>
-          <article id="viz-corridor-matrix" class="viz-panel"></article>
-          <article id="viz-decay-scatter" class="viz-panel"></article>
+          <article id="viz-tier-breakdown" class="viz-panel viz-kpis"></article>
+          <article id="viz-odds-histogram" class="viz-panel viz-swarm"></article>
+          <article id="viz-corridor-matrix" class="viz-panel viz-heatmap"></article>
+          <article id="viz-decay-scatter" class="viz-panel viz-decay"></article>
+          <article
+            id="featured-movers-strip"
+            class="viz-panel viz-leaders"
+            aria-label="Lines to watch"
+          ></article>
         </div>
       </section>
 
@@ -133,23 +148,22 @@
                 type="search"
                 id="alert-search"
                 class="text-input"
-                placeholder="e.g. Snowy Owl, Salamander, Fox, Algonquin…"
+                placeholder="Snowy Owl, Jefferson Salamander, Red Fox, Algonquin..."
                 autocomplete="off"
               />
             </div>
             <div class="field-group field-group-sort">
               <label for="alert-sort" class="field-label">Sort board</label>
               <select id="alert-sort" class="select-input">
-                <option value="odds">Highest Odds</option>
-                <option value="risers">Biggest Risers</option>
-                <option value="recent">Most Recent</option>
-                <option value="confirmed">Most Confirmed</option>
+                <option value="odds">Highest odds</option>
+                <option value="risers">Biggest risers</option>
+                <option value="recent">Most recent</option>
+                <option value="confirmed">Most confirmed</option>
               </select>
             </div>
             <div class="field-group field-group-reset" id="reset-filters-wrap" hidden>
-              <span class="field-label" aria-hidden="true">Active Filters</span>
               <button type="button" id="reset-filters-btn" class="reset-btn">
-                Reset All Filters
+                Reset filters
               </button>
             </div>
           </div>
@@ -180,17 +194,24 @@
       <div class="workspace-grid" id="workspace-grid" data-view="board">
         <section class="board-column" aria-labelledby="board-heading">
           <div class="section-bar">
-            <h2 id="board-heading" class="section-title">Live Refind Odds Board</h2>
+            <h2 id="board-heading" class="section-title">Live refind odds board</h2>
             <p id="board-summary" class="section-meta" aria-live="polite">
-              Loading Ontario telemetry…
+              Loading Ontario telemetry...
             </p>
           </div>
 
           <div id="empty-state" class="empty-state" hidden>
-            <h3 id="empty-state-title">Quiet Ontario Board</h3>
+            <h3 id="empty-state-title">Quiet Ontario board</h3>
             <p id="empty-state-message" class="muted">
-              No active notable bird alerts match the current filter.
+              No active notable wildlife alerts match the current filter.
             </p>
+          </div>
+
+          <div class="ledger-head" aria-hidden="true">
+            <span class="ledger-head-species">Species and location</span>
+            <span>Refind probability</span>
+            <span>Trend</span>
+            <span class="ledger-head-line">Line</span>
           </div>
 
           <ol id="odds-list" class="odds-list" role="list"></ol>
@@ -198,13 +219,13 @@
 
         <aside class="map-column" aria-labelledby="map-heading">
           <div class="section-bar">
-            <h2 id="map-heading" class="section-title">Ontario Sightings Map</h2>
-            <p class="section-meta" id="map-meta">CA-ON · 9 birding corridors</p>
+            <h2 id="map-heading" class="section-title">Sightings across Ontario corridors</h2>
+            <p class="section-meta" id="map-meta">9 Ontario wildlife corridors</p>
           </div>
           <div id="map-panel" class="map-panel">
             <div id="map-canvas" class="map-canvas" role="region" aria-label="Interactive Ontario rare bird sightings map">
               <div class="map-placeholder">
-                <p>Loading Ontario sightings map…</p>
+                <p>Loading Ontario sightings map...</p>
               </div>
             </div>
             <div class="map-legend" aria-label="Map marker legend">
@@ -221,7 +242,7 @@
     <footer class="desk-footer">
       <p>
         Data sourced from eBird (CA-ON Notable), iNaturalist (Photo-Documented Wildlife),
-        &amp; Open-Meteo. Private or sensitive-species coordinates are coarsened for protection.
+        and Open-Meteo. Private or sensitive-species coordinates are coarsened for protection.
       </p>
     </footer>
 
@@ -233,9 +254,8 @@
     >
       <div class="briefing-shell">
         <div class="briefing-header">
-          <div>
-            <p class="briefing-kicker" id="briefing-kicker">DESK ANALYST BRIEFING</p>
-            <h1 id="briefing-title" class="briefing-title">Species Briefing</h1>
+          <div class="briefing-header-text">
+            <h1 id="briefing-title" class="briefing-title">Species briefing</h1>
             <p class="briefing-subtitle" id="briefing-subtitle"></p>
           </div>
           <form method="dialog" id="briefing-close-form">
@@ -267,34 +287,34 @@
           </figure>
 
           <section class="briefing-block">
-            <h2>Line Movement History</h2>
+            <h2>Line movement history</h2>
             <div id="briefing-history-chart"></div>
           </section>
 
           <section class="briefing-block">
-            <h2>Model Odds Waterfall</h2>
+            <h2>Refind factor breakdown</h2>
             <div id="briefing-waterfall"></div>
           </section>
 
           <section class="briefing-block">
-            <h2>Headline Assessment</h2>
+            <h2>Analyst field summary</h2>
             <p id="briefing-headline" class="briefing-lead"></p>
           </section>
 
           <section class="briefing-block">
-            <h2>Odds Rationale</h2>
+            <h2>Why this line moved</h2>
             <p id="briefing-rationale"></p>
           </section>
 
           <section class="briefing-block">
-            <h2>Micro-Weather &amp; Wind Telemetry</h2>
+            <h2>Local wind and weather</h2>
             <div id="briefing-weather-viz"></div>
             <p id="briefing-weather-summary" class="weather-strip"></p>
             <p id="briefing-weather-notes"></p>
           </section>
 
           <section class="briefing-block">
-            <h2>Field &amp; Ethics Considerations</h2>
+            <h2>Field access and ethics</h2>
             <p id="briefing-considerations"></p>
           </section>
         </div>
@@ -303,13 +323,13 @@
           <span id="briefing-meta" class="muted tabular"></span>
           <a
             id="briefing-source-link"
-            class="action-btn briefing-source-link"
+            class="action-btn action-btn-primary briefing-source-link"
             href="#"
             target="_blank"
             rel="noopener noreferrer"
             hidden
           >
-            View Observation ↗
+            View source observation
           </a>
         </div>
       </div>

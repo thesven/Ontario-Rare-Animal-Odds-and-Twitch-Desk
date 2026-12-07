@@ -29,9 +29,16 @@ const FALLBACK_DARK_STYLE = {
 const SOURCE_ID = "ontario-alerts";
 
 const TIER_LABELS = {
-  mega: "★ MEGA",
-  irruptive: "◆ IRRUPTIVE",
-  notable: "● NOTABLE",
+  mega: "Mega",
+  irruptive: "Irruptive",
+  notable: "Notable",
+};
+
+const TAXON_LABELS = {
+  birds: "Birds",
+  mammals: "Mammals",
+  amphibians: "Amphibians",
+  insects: "Insects",
 };
 
 function toLngLatBounds(bounds) {
@@ -79,26 +86,27 @@ function buildPopupContent(alert, onSelectAlert) {
   const root = document.createElement("div");
   root.className = "map-popup-card";
 
-  const tier = document.createElement("span");
+  const title = document.createElement("strong");
+  title.className = "map-popup-title";
+  title.textContent = alert.common_name;
+
+  const tier = document.createElement("div");
   tier.className = "map-popup-tier";
-  const tierText = TIER_LABELS[alert.rarity_tier] ?? "● NOTABLE";
-  const taxonText = (alert.taxon_group ?? "birds").toUpperCase();
+  const tierText = TIER_LABELS[alert.rarity_tier] ?? "Notable";
+  const taxonText = TAXON_LABELS[alert.taxon_group ?? "birds"] ?? "Birds";
   const sourceText =
     alert.data_source === "ebird+inat"
       ? "eBird + iNat"
       : alert.data_source === "inaturalist"
-        ? "iNat"
+        ? "iNaturalist"
         : "eBird";
   tier.textContent = `${tierText} · ${taxonText} · ${sourceText}`;
-
-  const title = document.createElement("strong");
-  title.textContent = alert.common_name;
 
   const meta = document.createElement("div");
   meta.className = "map-popup-meta tabular";
   meta.textContent = `${Math.round(alert.refind_probability * 100)}% (${alert.implied_odds}) · ${alert.hotspot_name}`;
 
-  root.append(tier, title, meta);
+  root.append(title, tier, meta);
 
   if (alert.weather?.summary) {
     const wx = document.createElement("div");
@@ -111,7 +119,7 @@ function buildPopupContent(alert, onSelectAlert) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "map-popup-btn";
-    btn.textContent = "Open Briefing";
+    btn.textContent = "Open briefing";
     btn.addEventListener("click", () => onSelectAlert(alert.alert_id));
     root.appendChild(btn);
   }
@@ -199,6 +207,9 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       filter: ["has", "point_count"],
       layout: {
         "text-field": ["get", "point_count_abbreviated"],
+        // OpenFreeMap only serves Noto Sans glyphs; MapLibre's default font stack 404s
+        // and a failed glyph fetch drops every layer in the GeoJSON tile.
+        "text-font": ["Noto Sans Regular"],
         "text-size": 12,
       },
       paint: {
