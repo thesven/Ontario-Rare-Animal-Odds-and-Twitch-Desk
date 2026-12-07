@@ -114,6 +114,7 @@ async def run_ingestion_pipeline(
     ebird_url: str = EBIRD_NOTABLE_URL,
     inat_url: str = INAT_OBSERVATIONS_URL,
     include_inaturalist: bool = True,
+    inat_result_override: InaturalistIngestResult | None = None,
     merge_radius_km: float = CROSS_SOURCE_MERGE_RADIUS_KM,
     max_inat_alerts: int = MAX_INAT_ALERTS_PER_RUN,
     weather_url: str = OPEN_METEO_FORECAST_URL,
@@ -132,7 +133,14 @@ async def run_ingestion_pipeline(
 
     previous_run = await load_previous_alert_states(db, now_iso=now_iso)
 
-    if include_inaturalist:
+    if inat_result_override is not None:
+        ingest_result = await fetch_ontario_notable_observations(
+            ebird_api_key,
+            fetch_json,
+            url=ebird_url,
+        )
+        inat_result = inat_result_override
+    elif include_inaturalist:
         ingest_result, inat_result = await asyncio.gather(
             fetch_ontario_notable_observations(
                 ebird_api_key,

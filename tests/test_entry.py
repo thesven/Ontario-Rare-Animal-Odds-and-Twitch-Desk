@@ -305,3 +305,104 @@ async def test_config_endpoint_returns_ga_measurement_id() -> None:
     )
     assert head_resp.status == 200
     assert head_resp.body == ""
+
+
+async def test_ingest_inat_auth_and_success(monkeypatch: Any) -> None:
+    from datetime import UTC, datetime
+
+    worker_unconfigured = _make_worker(SimpleNamespace())
+    get_resp = await worker_unconfigured.fetch(
+        SimpleNamespace(url="https://example.test/api/ingest-inat", method="GET")
+    )
+    assert get_resp.status == 405
+
+    unconfigured_resp = await worker_unconfigured.fetch(
+        SimpleNamespace(url="https://example.test/api/ingest-inat", method="POST")
+    )
+    assert unconfigured_resp.status == 503
+
+    worker = _make_worker(
+        SimpleNamespace(
+            INGEST_SECRET="relay-secret",
+            EBIRD_API_KEY="ebird-secret",
+            DB=_LocalEntryD1(),
+            BOARD_KV=_StubKV(),
+        )
+    )
+    bad_auth = await worker.fetch(
+        SimpleNamespace(
+            url="https://example.test/api/ingest-inat",
+            method="POST",
+            headers={"authorization": "Bearer wrong"},
+        )
+    )
+    assert bad_auth.status == 401
+
+    today_iso = datetime.now(UTC).isoformat(timespec="seconds")
+
+    async def fake_fetch(url: str, **kwargs: Any) -> Any:
+        if "ebird.org" in url:
+            return SimpleNamespace(status=200, text=lambda: _async_str("[]"))
+        return SimpleNamespace(status=200, text=lambda: _async_str("{}"))
+
+    async def _async_str(val: str) -> str:
+        return val
+
+    monkeypatch.setattr(entry, "fetch", fake_fetch)
+
+    payload = json.dumps(
+        {
+            "observations": [
+                {
+                    "id": 999111,
+                    "species_guess": "Red Fox",
+                    "observed_on": today_iso[:10],
+                    "time_observed_at": today_iso,
+                    "place_guess": "Algonquin Park, ON, CA",
+                    "geojson": {"coordinates": [-78.36, 45.55]},
+                    "captive": False,
+                    "mappable": True,
+                    "obscured": False,
+                    "quality_grade": "research",
+                    "uri": "https://www.inaturalist.org/observations/999111",
+                    "user": {"login": "ontario_birder"},
+                    "taxon": {
+                        "id": 42069,
+                        "name": "Vulpes vulpes",
+                        "preferred_common_name": "Red Fox",
+                        "iconic_taxon_name": "Mammalia",
+                        "rank_level": 10,
+                        "threatened": False,
+                        "observations_count": 50000,
+                    },
+                    "photos": [
+                        {
+                            "url": "https://static.inaturalist.org/photos/1/square.jpg",
+                            "attribution": "(c) test",
+                            "hidden": False,
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+
+    async def _body_text() -> str:
+        return payload
+
+    ok_resp = await worker.fetch(
+        SimpleNamespace(
+            url="https://example.test/api/ingest-inat",
+            method="POST",
+            headers={"authorization": "Bearer relay-secret"},
+            text=_body_text,
+        )
+    )
+    assert ok_resp.status == 200
+    body = json.loads(ok_resp.body)
+    assert body["status"] == "ok"
+    assert body["active_alerts"] == 1
+    assert body["inat_fetched"] == 1
+    snapshot = json.loads(worker.env.BOARD_KV._values[BOARD_SNAPSHOT_KV_KEY])
+    assert snapshot["alerts"][0]["taxon_group"] == "mammals"
+    assert snapshot["alerts"][0]["common_name"] == "Red Fox"
