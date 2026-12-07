@@ -305,12 +305,12 @@ async def test_inat_volume_is_capped_within_free_tier_write_budget() -> None:
 
     run1 = await run(datetime(2026, 12, 3, 14, 30, tzinfo=UTC))
     assert run1.inat_fetched_raw == 800
-    assert run1.active_alerts == 150
-    assert run1.inat_capped == 650
+    assert run1.active_alerts == 100
+    assert run1.inat_capped == 700
     assert run1.estimated_rows_written <= 1_000
 
     run2 = await run(datetime(2026, 12, 3, 15, 0, tzinfo=UTC))
-    assert run2.active_alerts == 150
+    assert run2.active_alerts == 100
     assert run2.estimated_rows_written < run1.estimated_rows_written
     # Daily projection at 48 cron runs stays under the Workers Free 100K rows/day limit.
     assert run1.estimated_rows_written * 48 < 100_000
