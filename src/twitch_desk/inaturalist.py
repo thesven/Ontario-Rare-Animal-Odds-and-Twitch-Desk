@@ -406,6 +406,7 @@ async def fetch_ontario_inaturalist_observations(
     base_url: str = INAT_OBSERVATIONS_URL,
     place_id: int = INAT_ONTARIO_PLACE_ID,
     per_page: int = INAT_PER_PAGE,
+    request_delay_seconds: float = 0.5,
 ) -> InaturalistIngestResult:
     """Fetch Ontario photo-backed iNaturalist sightings across 4 taxa (+ threatened)."""
     urls = build_inaturalist_query_urls(
@@ -418,10 +419,14 @@ async def fetch_ontario_inaturalist_observations(
         "Accept": "application/json",
         "User-Agent": INAT_USER_AGENT,
     }
-    responses = await asyncio.gather(
-        *(fetch_json(url, headers) for url in urls),
-        return_exceptions=True,
-    )
+    responses: list[Any] = []
+    for idx, url in enumerate(urls):
+        if idx > 0 and request_delay_seconds > 0:
+            await asyncio.sleep(request_delay_seconds)
+        try:
+            responses.append(await fetch_json(url, headers))
+        except BaseException as exc:
+            responses.append(exc)
 
     deduped_raw: list[Mapping[str, Any]] = []
     seen_ids: set[int] = set()
