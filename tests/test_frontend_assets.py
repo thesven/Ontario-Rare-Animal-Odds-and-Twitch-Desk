@@ -153,6 +153,9 @@ def test_frontend_copy_hygiene_and_prior_consistency() -> None:
 
 
 def test_analytics_js_privacy_guards_and_app_instrumentation() -> None:
+    html = (PUBLIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert "GTM-WBHTPNJN" in html
+
     analytics_js = (PUBLIC_DIR / "analytics.js").read_text(encoding="utf-8")
     assert "/api/config" in analytics_js
     assert "doNotTrack" in analytics_js
