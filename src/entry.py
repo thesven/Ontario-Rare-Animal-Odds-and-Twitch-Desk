@@ -2,7 +2,9 @@
 
 import asyncio
 import hashlib
+import hmac
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from http import HTTPMethod
 from typing import Any
@@ -18,9 +20,11 @@ from twitch_desk.config import (
     OPENAI_MODEL,
     REGION_CODE,
 )
+from twitch_desk.inaturalist import normalize_inaturalist_observations
 from twitch_desk.pipeline import run_ingestion_pipeline
 
 _BOARD_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300"
+_MAX_INGEST_OBSERVATIONS = 350
 
 
 def _compute_weak_etag(payload_text: str) -> str:
@@ -110,6 +114,15 @@ class Default(WorkerEntrypoint):
         path = urlparse(request.url).path
         method = str(getattr(request, "method", "GET") or "GET").upper()
 
+        if path == "/api/ingest-inat":
+            if method != "POST":
+                return _json_response(
+                    {"error": "Method Not Allowed"},
+                    status=405,
+                    headers={"allow": "POST"},
+                )
+            return await self._handle_ingest_inat(request)
+
         if path.startswith("/api/") and method not in ("GET", "HEAD"):
             return _json_response(
                 {"error": "Method Not Allowed"},
@@ -169,6 +182,84 @@ class Default(WorkerEntrypoint):
             return await assets.fetch(request)
 
         return Response("Not Found", status=404, headers={"x-content-type-options": "nosniff"})
+
+    async def _handle_ingest_inat(self, request: Any) -> Response:
+        secret = getattr(self.env, "INGEST_SECRET", None)
+        if not isinstance(secret, str) or not secret.strip():
+            return _json_response({"error": "INGEST_SECRET not configured"}, status=503)
+
+        auth_header = _get_header(getattr(request, "headers", None), "authorization") or ""
+        prefix = "Bearer "
+        token = auth_header[len(prefix) :].strip() if auth_header.startswith(prefix) else ""
+        if not token or not hmac.compare_digest(token, secret.strip()):
+            return _json_response({"error": "Unauthorized"}, status=401)
+
+        ebird_api_key = getattr(self.env, "EBIRD_API_KEY", None)
+        if not isinstance(ebird_api_key, str) or not ebird_api_key.strip():
+            return _json_response({"error": "EBIRD_API_KEY not configured"}, status=503)
+
+        try:
+            raw_body = await request.text()
+            payload = json.loads(raw_body)
+        except Exception:
+            return _json_response({"error": "Invalid JSON body"}, status=400)
+
+        observations = payload.get("observations") if isinstance(payload, Mapping) else None
+        if not isinstance(observations, list):
+            return _json_response({"error": "Missing 'observations' list"}, status=400)
+
+        deduped: list[Mapping[str, Any]] = []
+        seen_ids: set[int] = set()
+        for item in observations[:_MAX_INGEST_OBSERVATIONS]:
+            if not isinstance(item, Mapping):
+                continue
+            obs_id = item.get("id")
+            if isinstance(obs_id, int) and not isinstance(obs_id, bool):
+                if obs_id in seen_ids:
+                    continue
+                seen_ids.add(obs_id)
+            deduped.append(item)
+
+        now_dt = datetime.now(UTC)
+        inat_result = normalize_inaturalist_observations(deduped, now_utc=now_dt)
+
+        openai_api_key = getattr(self.env, "OPENAI_API_KEY", None)
+        openai_model = str(getattr(self.env, "OPENAI_MODEL", None) or OPENAI_MODEL)
+        raw_threshold = getattr(self.env, "PROBABILITY_SHIFT_THRESHOLD", None)
+        try:
+            shift_threshold = (
+                float(raw_threshold)
+                if raw_threshold is not None
+                else DEFAULT_PROBABILITY_SHIFT_THRESHOLD
+            )
+        except TypeError, ValueError:
+            shift_threshold = DEFAULT_PROBABILITY_SHIFT_THRESHOLD
+
+        try:
+            result = await run_ingestion_pipeline(
+                ebird_api_key=ebird_api_key,
+                openai_api_key=openai_api_key if isinstance(openai_api_key, str) else None,
+                db=getattr(self.env, "DB", None),
+                board_kv=getattr(self.env, "BOARD_KV", None),
+                fetch_json=_fetch_json_worker,
+                post_json=_post_json_worker,
+                now_utc=now_dt,
+                inat_result_override=inat_result,
+                openai_model=openai_model,
+                shift_threshold=shift_threshold,
+            )
+        except Exception as exc:
+            return _json_response({"error": f"Ingest failed: {exc}"}, status=502)
+
+        return _json_response(
+            {
+                "status": "ok",
+                "active_alerts": result.active_alerts,
+                "inat_fetched": result.inat_fetched_raw,
+                "cross_merged": result.cross_merged,
+                "duration_ms": result.duration_ms,
+            }
+        )
 
     async def scheduled(self, controller, env, ctx) -> None:
         """Run periodic CA-ON sighting ingestion, scoring, and KV snapshot publishing."""

@@ -4,3 +4,5 @@ EBIRD_API_KEY=your_ebird_api_v2_key_here
 OPENAI_API_KEY=your_openai_api_key_here
 # Optional: Google Analytics 4 Measurement ID (e.g. G-XXXXXXXXXX); usually set in wrangler.jsonc vars
 GA_MEASUREMENT_ID=
+# Optional: Bearer secret for POST /api/ingest-inat (external iNaturalist relay)
+INGEST_SECRET=
