@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from twitch_desk.config import ONTARIO_REGIONS
+from twitch_desk.config import BASE_REFIND_PRIOR, ONTARIO_REGIONS
 from twitch_desk.regions import ONTARIO_BOUNDS, REGION_BOUNDS
 
 PUBLIC_DIR = Path(__file__).resolve().parent.parent / "public"
@@ -58,6 +58,19 @@ def test_styles_css_modern_dialog_scroll_containment_and_tokens() -> None:
     assert "overflow: hidden;" in css
     assert "tabular-nums" in css
     assert "100dvh" in css
+    assert "@font-face" in css
+    assert "font-size-adjust: from-font;" in css
+
+    for font_name in (
+        "space-grotesk-latin-wght-normal.woff2",
+        "instrument-sans-latin-wght-normal.woff2",
+        "instrument-sans-latin-wght-italic.woff2",
+    ):
+        assert (PUBLIC_DIR / "fonts" / font_name).is_file()
+        assert font_name in css
+
+    for match in re.finditer(r"font-size:\s*([0-9.]+)rem", css):
+        assert float(match.group(1)) >= 0.8125
 
 
 def test_app_js_covers_all_9_regions_and_modern_apis() -> None:
@@ -95,6 +108,17 @@ def test_charts_js_exports_data_visualizations_and_accessible_svgs() -> None:
     assert 'role: "img"' in charts_js
     assert 'svgEl("title"' in charts_js
     assert "innerHTML" not in charts_js
+    # Data-viz desk: dot plot of every line, corridor x taxon heatmap, pixel-true SVG sizing.
+    assert "swarm-dot" in charts_js
+    assert '"heatmap-table"' in charts_js
+    assert "function innerWidth(" in charts_js
+
+    html = (PUBLIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'class="ledger-head"' in html
+    assert "viz-swarm" in html
+    app_js = (PUBLIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "ResizeObserver" in app_js
+    assert ".odds-tile`" in app_js
 
 
 def test_map_js_bounds_match_python_single_source_of_truth() -> None:
@@ -109,3 +133,20 @@ def test_map_js_bounds_match_python_single_source_of_truth() -> None:
     raw_obj = re.sub(r",(\s*[}\]])", r"\1", region_match.group(1))
     parsed_regions = {k: tuple(v) for k, v in json.loads(raw_obj).items()}
     assert parsed_regions == REGION_BOUNDS
+    assert '"text-font": ["Noto Sans Regular"]' in map_js
+
+
+def test_frontend_copy_hygiene_and_prior_consistency() -> None:
+    html = (PUBLIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert "desk-eyebrow" not in html
+    assert "briefing-kicker" not in html
+
+    for filename in ("index.html", "app.js", "charts.js", "map.js"):
+        content = (PUBLIC_DIR / filename).read_text(encoding="utf-8")
+        assert "\u2014" not in content, f"Unexpected em-dash in {filename}"
+        assert "\u2013" not in content, f"Unexpected en-dash in {filename}"
+
+    charts_js = (PUBLIC_DIR / "charts.js").read_text(encoding="utf-8")
+    prior_match = re.search(r"const BASE_PRIOR_PROB = ([0-9.]+);", charts_js)
+    assert prior_match is not None
+    assert float(prior_match.group(1)) == BASE_REFIND_PRIOR

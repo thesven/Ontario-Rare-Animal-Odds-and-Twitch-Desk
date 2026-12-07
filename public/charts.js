@@ -1,11 +1,20 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
-const BASE_PRIOR_PROB = 0.45;
+const BASE_PRIOR_PROB = 0.35;
 
 const TIER_META = {
-  mega: { label: "Mega", icon: "★", color: "#e06377" },
-  irruptive: { label: "Irruptive", icon: "◆", color: "#d9ae5f" },
-  notable: { label: "Notable", icon: "●", color: "#a996d4" },
+  mega: { label: "Mega", color: "#e06377" },
+  irruptive: { label: "Irruptive", color: "#d9ae5f" },
+  notable: { label: "Notable", color: "#a996d4" },
 };
+
+const TIER_ORDER = ["mega", "irruptive", "notable"];
+
+const TAXON_COLUMNS = [
+  { key: "birds", label: "Birds", short: "Birds" },
+  { key: "mammals", label: "Mammals", short: "Mammals" },
+  { key: "amphibians", label: "Amphibians", short: "Amphib." },
+  { key: "insects", label: "Insects", short: "Insects" },
+];
 
 const TREND_COLORS = {
   rising: "#4ec994",
@@ -14,12 +23,24 @@ const TREND_COLORS = {
   steady: "#a996d4",
 };
 
+const INK = {
+  canvas: "#0d0c11",
+  surface: "#15141c",
+  grid: "#24212f",
+  gridStrong: "#3a3448",
+  muted: "#9b94a8",
+  secondary: "#c7c1d1",
+  primary: "#f4f1ea",
+  gold: "#d4af64",
+  goldBright: "#e6c98a",
+};
+
 export const ODDS_BANDS = [
-  { id: "underdog", label: "<35%", oddsLabel: "+186+", min: 0, max: 0.35 },
-  { id: "lean", label: "35–49%", oddsLabel: "+104–185", min: 0.35, max: 0.5 },
-  { id: "coinflip", label: "50–64%", oddsLabel: "-100–185", min: 0.5, max: 0.65 },
-  { id: "favorite", label: "65–79%", oddsLabel: "-186–380", min: 0.65, max: 0.8 },
-  { id: "lock", label: "80%+", oddsLabel: "-400+", min: 0.8, max: 1.01 },
+  { id: "underdog", name: "Long shot", label: "<35%", min: 0, max: 0.35 },
+  { id: "lean", name: "Lean", label: "35-49%", min: 0.35, max: 0.5 },
+  { id: "coinflip", name: "Coin flip", label: "50-64%", min: 0.5, max: 0.65 },
+  { id: "favorite", name: "Favourite", label: "65-79%", min: 0.65, max: 0.8 },
+  { id: "lock", name: "Lock", label: "80%+", min: 0.8, max: 1.01 },
 ];
 
 export function matchesOddsBand(probability, bandId) {
@@ -40,6 +61,8 @@ const COMPASS_ANGLES = {
   NW: 315,
 };
 
+const numberFmt = new Intl.NumberFormat("en-CA");
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -52,6 +75,12 @@ function svgEl(tag, attrs = {}) {
   for (const [key, value] of Object.entries(attrs)) {
     node.setAttribute(key, String(value));
   }
+  return node;
+}
+
+function svgText(x, y, text, attrs = {}) {
+  const node = svgEl("text", { x, y, "font-size": 13, fill: INK.muted, ...attrs });
+  node.textContent = text;
   return node;
 }
 
@@ -70,6 +99,22 @@ function parseMs(iso) {
   return Date.parse(iso);
 }
 
+function median(values) {
+  if (values.length === 0) return 0;
+  const sorted = values.toSorted((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** Content-box width of a container so SVG user units map 1:1 to CSS pixels. */
+function innerWidth(node, fallback) {
+  if (!node) return fallback;
+  const styles = getComputedStyle(node);
+  const width =
+    node.clientWidth - parseFloat(styles.paddingLeft || "0") - parseFloat(styles.paddingRight || "0");
+  return width > 120 ? Math.floor(width) : fallback;
+}
+
 const shortTimeFmt = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Toronto",
   month: "short",
@@ -81,22 +126,28 @@ const shortTimeFmt = new Intl.DateTimeFormat("en-CA", {
 
 function formatShortEt(iso) {
   const ms = parseMs(iso);
-  if (Number.isNaN(ms)) return "—";
+  if (Number.isNaN(ms)) return "n/a";
   return shortTimeFmt.format(new Date(ms));
 }
 
 function createPanelHeader(titleText, subtitleText) {
   const header = el("div", "viz-panel-head");
-  const title = el("h3", "viz-panel-title", titleText);
-  header.appendChild(title);
+  header.appendChild(el("h3", "viz-panel-title", titleText));
   if (subtitleText) {
     header.appendChild(el("span", "viz-panel-meta tabular", subtitleText));
   }
   return header;
 }
 
+function trendDeltaLabel(alert) {
+  if (alert.trend_direction === "rising" || alert.trend_direction === "fading") {
+    return formatSignedPct(alert.probability_delta);
+  }
+  return alert.trend_direction === "new" ? "New" : "Steady";
+}
+
 /**
- * Render up to 4 featured marquee lines across active Ontario alerts.
+ * Render the "Lines to watch" leaderboard: top lock, biggest mover, featured rarity, most confirmed.
  */
 export function renderFeaturedMoversStrip(
   container,
@@ -116,9 +167,7 @@ export function renderFeaturedMoversStrip(
   const usedIds = new Set();
 
   const tryPick = (tag, candidates, comparator) => {
-    const sorted = [...candidates]
-      .filter((a) => !usedIds.has(a.alert_id))
-      .sort(comparator);
+    const sorted = candidates.filter((a) => !usedIds.has(a.alert_id)).toSorted(comparator);
     if (sorted.length > 0) {
       usedIds.add(sorted[0].alert_id);
       picked.push({ tag, alert: sorted[0] });
@@ -126,12 +175,12 @@ export function renderFeaturedMoversStrip(
   };
 
   tryPick(
-    "TOP LOCK",
+    "Top lock",
     list,
     (a, b) => b.refind_probability - a.refind_probability || b.confirmation_count - a.confirmation_count,
   );
   tryPick(
-    "BIGGEST MOVER",
+    "Biggest mover",
     list.filter((a) => a.probability_delta > 0 || a.trend_direction === "new"),
     (a, b) =>
       b.probability_delta - a.probability_delta ||
@@ -139,31 +188,29 @@ export function renderFeaturedMoversStrip(
       b.refind_probability - a.refind_probability,
   );
   tryPick(
-    "FEATURED RARITY",
+    "Featured rarity",
     list.filter((a) => a.rarity_tier === "mega" || a.rarity_tier === "irruptive"),
     (a, b) =>
       (b.rarity_tier === "mega" ? 2 : 1) - (a.rarity_tier === "mega" ? 2 : 1) ||
       b.refind_probability - a.refind_probability,
   );
   tryPick(
-    "MOST CONFIRMED",
+    "Most confirmed",
     list,
     (a, b) => b.confirmation_count - a.confirmation_count || b.observer_count - a.observer_count,
   );
+  tryPick(
+    "Longest shot",
+    list.filter((a) => a.rarity_tier !== "notable"),
+    (a, b) => a.refind_probability - b.refind_probability,
+  );
 
-  // Fill remaining slots up to 4 if some categories overlapped or were empty
-  if (picked.length < Math.min(4, list.length)) {
-    for (const alert of list) {
-      if (picked.length >= 4) break;
-      if (!usedIds.has(alert.alert_id)) {
-        usedIds.add(alert.alert_id);
-        picked.push({ tag: "ACTIVE LINE", alert });
-      }
-    }
-  }
+  const head = createPanelHeader("Lines to watch", `${picked.length} picks`);
+  const ol = el("ol", "leader-list");
 
-  const cards = picked.map(({ tag, alert }) => {
-    const btn = el("button", "mover-chip");
+  for (const { tag, alert } of picked) {
+    const li = el("li");
+    const btn = el("button", "leader-row");
     btn.type = "button";
     btn.dataset.tier = alert.rarity_tier;
     btn.dataset.selected = String(selectedAlertId === alert.alert_id);
@@ -172,45 +219,42 @@ export function renderFeaturedMoversStrip(
       `${tag}: ${alert.common_name} at ${alert.hotspot_name}, ${formatPct(alert.refind_probability)} (${alert.implied_odds})`,
     );
 
-    const topRow = el("div", "mover-chip-top");
-    topRow.appendChild(el("span", "mover-tag", tag));
+    const info = el("span", "leader-info");
+    info.append(
+      el("span", "leader-tag", tag),
+      el("span", "leader-species", alert.common_name),
+      el("span", "leader-place", alert.hotspot_name),
+    );
 
-    const tierInfo = TIER_META[alert.rarity_tier] ?? TIER_META.notable;
-    const tierBadge = el("span", "mover-tier", `${tierInfo.icon} ${tierInfo.label}`);
-    tierBadge.dataset.tier = alert.rarity_tier;
-    topRow.appendChild(tierBadge);
+    const odds = el("span", "leader-odds tabular");
+    odds.append(
+      el(
+        "span",
+        "leader-main",
+        oddsFormat === "american" ? alert.implied_odds : formatPct(alert.refind_probability),
+      ),
+    );
+    const delta = el("span", "leader-delta", trendDeltaLabel(alert));
+    delta.dataset.trend = alert.trend_direction;
+    odds.append(delta);
 
-    const body = el("div", "mover-chip-body");
-    const info = el("div", "mover-info");
-    info.appendChild(el("div", "mover-species", alert.common_name));
-    info.appendChild(el("div", "mover-hotspot", alert.hotspot_name));
+    const bar = el("span", "leader-bar");
+    bar.setAttribute("aria-hidden", "true");
+    const fill = el("span", "leader-bar-fill");
+    fill.style.inlineSize = `${Math.round(alert.refind_probability * 100)}%`;
+    bar.appendChild(fill);
 
-    const oddsPill = el("div", "mover-odds-pill tabular");
-    const mainVal = oddsFormat === "american" ? alert.implied_odds : formatPct(alert.refind_probability);
-    oddsPill.appendChild(el("span", "mover-odds-main", mainVal));
-    const subText =
-      alert.trend_direction === "rising" || alert.trend_direction === "fading"
-        ? formatSignedPct(alert.probability_delta)
-        : alert.trend_direction === "new"
-          ? "NEW"
-          : oddsFormat === "american"
-            ? formatPct(alert.refind_probability)
-            : alert.implied_odds;
-    oddsPill.appendChild(el("span", "mover-odds-sub", subText));
+    btn.append(info, odds, bar);
+    btn.addEventListener("click", () => onSelectAlert?.(alert));
+    li.appendChild(btn);
+    ol.appendChild(li);
+  }
 
-    body.append(info, oddsPill);
-    btn.append(topRow, body);
-    btn.addEventListener("click", () => {
-      if (onSelectAlert) onSelectAlert(alert);
-    });
-    return btn;
-  });
-
-  container.replaceChildren(...cards);
+  container.replaceChildren(head, ol);
 }
 
 /**
- * Render Ontario market KPIs, stacked rarity bar, and interactive tier chips.
+ * Render the key market figures with an interactive rarity-tier composition bar.
  */
 export function renderTierBreakdownCard(
   container,
@@ -223,226 +267,393 @@ export function renderTierBreakdownCard(
   const counts = { mega: 0, irruptive: 0, notable: 0 };
   let totalChecklists = 0;
   let totalObservers = 0;
-  let probSum = 0;
+  let rising = 0;
+  let fading = 0;
+  let dual = 0;
+  const probs = [];
 
   for (const a of list) {
     if (counts[a.rarity_tier] !== undefined) counts[a.rarity_tier] += 1;
     else counts.notable += 1;
     totalChecklists += Number(a.confirmation_count ?? 0);
     totalObservers += Number(a.observer_count ?? 0);
-    probSum += Number(a.refind_probability ?? 0);
+    probs.push(Number(a.refind_probability ?? 0));
+    if (a.trend_direction === "rising" || a.trend_direction === "new") rising += 1;
+    if (a.trend_direction === "fading") fading += 1;
+    if (a.data_source === "ebird+inat") dual += 1;
   }
 
-  const meanProb = total > 0 ? probSum / total : 0;
+  const meanProb = total > 0 ? probs.reduce((s, p) => s + p, 0) / total : 0;
 
-  const head = createPanelHeader("Market Pulse & Tiers", `${total} active`);
+  const heading = el("h3", "visually-hidden", "Key market figures");
+  const strip = el("div", "kpi-strip");
 
-  const kpiGrid = el("div", "kpi-strip");
-  const makeKpi = (label, value) => {
-    const box = el("div", "kpi-cell");
-    box.append(el("span", "kpi-label", label), el("strong", "kpi-value tabular", value));
-    return box;
+  const makeKpi = (label, value, context, { accent = null, gauge = null } = {}) => {
+    const cell = el("div", "kpi-cell");
+    const valueNode = el("strong", "kpi-value tabular", value);
+    if (accent) valueNode.dataset.accent = accent;
+    cell.append(el("span", "kpi-label", label), valueNode);
+    if (gauge !== null) {
+      const track = el("span", "kpi-gauge");
+      track.setAttribute("aria-hidden", "true");
+      const fill = el("span", "kpi-gauge-fill");
+      fill.style.inlineSize = `${Math.round(gauge * 100)}%`;
+      const prior = el("span", "kpi-gauge-prior");
+      prior.style.insetInlineStart = `${BASE_PRIOR_PROB * 100}%`;
+      track.append(fill, prior);
+      cell.appendChild(track);
+    }
+    cell.appendChild(el("span", "kpi-context tabular", context));
+    return cell;
   };
-  kpiGrid.append(
-    makeKpi("Active Lines", String(total)),
-    makeKpi("Checklists", String(totalChecklists)),
-    makeKpi("Observers", String(totalObservers)),
-    makeKpi("Avg Refind", formatPct(meanProb)),
+
+  strip.append(
+    makeKpi("Active lines", numberFmt.format(total), `${counts.mega} mega · ${counts.irruptive} irruptive`),
+    makeKpi("Average refind", formatPct(meanProb), `Median ${formatPct(median(probs))} · prior 35%`, {
+      accent: "gold",
+      gauge: meanProb,
+    }),
+    makeKpi("Rising lines", numberFmt.format(rising), `${numberFmt.format(fading)} fading`, {
+      accent: "up",
+    }),
+    makeKpi("Checklists", numberFmt.format(totalChecklists), `${numberFmt.format(totalObservers)} observers`),
+    makeKpi(
+      "Dual-verified",
+      numberFmt.format(dual),
+      `${total > 0 ? Math.round((dual / total) * 100) : 0}% seen on eBird and iNat`,
+    ),
   );
 
-  // Proportional stacked bar
+  const composition = el("div", "tier-composition");
   const barTrack = el("div", "tier-stack-bar");
   barTrack.setAttribute("aria-hidden", "true");
-  for (const key of ["mega", "irruptive", "notable"]) {
+  for (const key of TIER_ORDER) {
     const pct = total > 0 ? (counts[key] / total) * 100 : 0;
     if (pct > 0) {
       const seg = el("span", "tier-segment");
       seg.dataset.tier = key;
+      seg.dataset.dimmed = String(selectedTier !== "ALL" && selectedTier !== key);
       seg.style.inlineSize = `${pct.toFixed(2)}%`;
       barTrack.appendChild(seg);
     }
   }
 
-  // Semantic <dl> breakdown paired with the stacked bar for AT accessibility
-  const dl = el("dl", "tier-summary-dl visually-hidden");
-  for (const key of ["mega", "irruptive", "notable"]) {
-    const pct = total > 0 ? Math.round((counts[key] / total) * 100) : 0;
-    dl.append(
-      el("dt", "", TIER_META[key].label),
-      el("dd", "", `${counts[key]} alerts (${pct}%)`),
-    );
-  }
-
-  // Interactive tier filter buttons
   const chipRow = el("div", "tier-filter-row");
   chipRow.setAttribute("role", "group");
   chipRow.setAttribute("aria-label", "Filter by rarity tier");
-
   const options = [
-    { key: "ALL", label: "All Tiers", count: total },
-    { key: "mega", label: "★ Mega", count: counts.mega },
-    { key: "irruptive", label: "◆ Irruptive", count: counts.irruptive },
-    { key: "notable", label: "● Notable", count: counts.notable },
+    { key: "ALL", label: "All tiers", count: total },
+    ...TIER_ORDER.map((key) => ({ key, label: TIER_META[key].label, count: counts[key] })),
   ];
-
   for (const opt of options) {
     const btn = el("button", "viz-filter-chip");
     btn.type = "button";
     btn.dataset.tier = opt.key;
     btn.setAttribute("aria-pressed", String(selectedTier === opt.key));
-    btn.append(el("span", "", opt.label), el("span", "chip-count tabular", String(opt.count)));
+    if (opt.key !== "ALL") {
+      const dot = el("span", "legend-dot");
+      dot.dataset.tier = opt.key;
+      dot.setAttribute("aria-hidden", "true");
+      btn.appendChild(dot);
+    }
+    btn.append(el("span", "", opt.label), el("span", "chip-count tabular", numberFmt.format(opt.count)));
     btn.addEventListener("click", () => {
-      if (onSelectTier) onSelectTier(selectedTier === opt.key && opt.key !== "ALL" ? "ALL" : opt.key);
+      onSelectTier?.(selectedTier === opt.key && opt.key !== "ALL" ? "ALL" : opt.key);
     });
     chipRow.appendChild(btn);
   }
+  composition.append(barTrack, chipRow);
 
-  container.replaceChildren(head, kpiGrid, barTrack, dl, chipRow);
+  container.replaceChildren(heading, strip, composition);
 }
 
 /**
- * Render 5-band Refind Odds Histogram with interactive probability-band filtering.
+ * Render every active line as a dot plot along the refind probability axis,
+ * shaded by odds band, with hover inspection and click-through to the briefing.
  */
 export function renderOddsHistogram(
   container,
   alerts,
-  { selectedBand = "ALL", onSelectBand } = {},
+  {
+    selectedBand = "ALL",
+    onSelectBand,
+    selectedTier = "ALL",
+    selectedAlertId = null,
+    onSelectAlert,
+    oddsFormat = "pct",
+  } = {},
 ) {
   if (!container) return;
   const list = Array.isArray(alerts) ? alerts : [];
-  const counts = ODDS_BANDS.map((band) => ({
-    band,
-    count: list.filter((a) => a.refind_probability >= band.min && a.refind_probability < band.max)
-      .length,
-  }));
-  const maxCount = Math.max(1, ...counts.map((c) => c.count));
+  const byId = new Map(list.map((a) => [a.alert_id, a]));
+  const probs = list.map((a) => Number(a.refind_probability ?? 0));
+  const med = median(probs);
 
   const head = createPanelHeader(
-    "Odds Distribution",
-    selectedBand === "ALL" ? "Click band to filter" : "Filtered",
+    "Where every line sits",
+    `${numberFmt.format(list.length)} lines · median ${formatPct(med)}`,
   );
 
-  const svgWidth = 340;
-  const svgHeight = 114;
-  const padLeft = 8;
-  const padRight = 8;
-  const padTop = 20;
-  const padBottom = 22;
-  const plotHeight = svgHeight - padTop - padBottom;
-  const slotWidth = (svgWidth - padLeft - padRight) / counts.length;
-  const barWidth = Math.min(38, slotWidth * 0.62);
+  const bandRow = el("div", "band-filter-row");
+  bandRow.setAttribute("role", "group");
+  bandRow.setAttribute("aria-label", "Filter by refind odds band");
+  const allBtn = el("button", "band-chip");
+  allBtn.type = "button";
+  allBtn.setAttribute("aria-pressed", String(selectedBand === "ALL"));
+  allBtn.append(el("span", "", "All bands"), el("span", "chip-count tabular", numberFmt.format(list.length)));
+  allBtn.addEventListener("click", () => onSelectBand?.("ALL"));
+  bandRow.appendChild(allBtn);
+  for (const band of ODDS_BANDS) {
+    const count = list.filter((a) => matchesOddsBand(a.refind_probability, band.id)).length;
+    const btn = el("button", "band-chip");
+    btn.type = "button";
+    btn.title = band.label;
+    const pressed = selectedBand === band.id;
+    btn.setAttribute("aria-pressed", String(pressed));
+    btn.append(el("span", "", band.name), el("span", "chip-count tabular", numberFmt.format(count)));
+    btn.addEventListener("click", () => onSelectBand?.(pressed ? "ALL" : band.id));
+    bandRow.appendChild(btn);
+  }
+
+  const readout = el("p", "swarm-readout");
+  const resetReadout = () => {
+    readout.replaceChildren(
+      el("span", "muted", "Hover a point to inspect a line. Click it to open the briefing."),
+    );
+  };
+  resetReadout();
+
+  const width = innerWidth(container, 960);
+  const height = width < 640 ? 200 : 236;
+  const padL = 14;
+  const padR = 14;
+  const padT = 26;
+  const padB = 32;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const xFor = (p) => padL + Math.min(1, Math.max(0, p)) * plotW;
+  const centerY = padT + plotH / 2;
 
   const svg = svgEl("svg", {
-    viewBox: `0 0 ${svgWidth} ${svgHeight}`,
-    class: "viz-svg histogram-svg",
+    viewBox: `0 0 ${width} ${height}`,
+    class: "viz-svg swarm-svg",
     role: "img",
   });
-  const summaryParts = counts.map((c) => `${c.band.label}: ${c.count}`).join(", ");
-  svg.appendChild(svgEl("title", {})).textContent = `Refind odds distribution: ${summaryParts}`;
+  const summary = ODDS_BANDS.map(
+    (band) =>
+      `${band.name} ${list.filter((a) => matchesOddsBand(a.refind_probability, band.id)).length}`,
+  ).join(", ");
+  svg.appendChild(svgEl("title", {})).textContent =
+    `Dot plot of ${list.length} active lines by refind probability. Median ${formatPct(med)}. ${summary}.`;
 
-  const defs = svgEl("defs");
-  const grad = svgEl("linearGradient", { id: "hrb-bar-grad", x1: "0", y1: "0", x2: "0", y2: "1" });
-  grad.append(
-    svgEl("stop", { offset: "0%", "stop-color": "#d4af64" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#5c2854" }),
-  );
-  const activeGrad = svgEl("linearGradient", {
-    id: "hrb-bar-active",
-    x1: "0",
-    y1: "0",
-    x2: "0",
-    y2: "1",
+  // Odds band shading doubles as a click target for band filtering.
+  ODDS_BANDS.forEach((band, idx) => {
+    const x0 = xFor(band.min);
+    const x1 = xFor(Math.min(1, band.max));
+    const isActive = selectedBand === band.id;
+    const rect = svgEl("rect", {
+      x: x0.toFixed(1),
+      y: padT,
+      width: Math.max(0, x1 - x0).toFixed(1),
+      height: plotH,
+      fill: isActive ? "rgba(212, 175, 100, 0.09)" : idx % 2 ? "rgba(255, 255, 255, 0.022)" : "transparent",
+      class: "swarm-band",
+    });
+    rect.addEventListener("click", () => onSelectBand?.(isActive ? "ALL" : band.id));
+    svg.appendChild(rect);
+    if (isActive) {
+      svg.appendChild(
+        svgEl("line", {
+          x1: x0.toFixed(1),
+          x2: x1.toFixed(1),
+          y1: padT,
+          y2: padT,
+          stroke: INK.gold,
+          "stroke-width": 2,
+        }),
+      );
+    }
   });
-  activeGrad.append(
-    svgEl("stop", { offset: "0%", "stop-color": "#e6c98a" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#b89146" }),
-  );
-  defs.append(grad, activeGrad);
-  svg.appendChild(defs);
 
-  // Baseline
+  // Axis ticks at band edges.
+  const axisY = height - padB;
+  svg.appendChild(
+    svgEl("line", { x1: padL, x2: width - padR, y1: axisY, y2: axisY, stroke: INK.gridStrong }),
+  );
+  for (const tick of [0, 0.35, 0.5, 0.65, 0.8, 1]) {
+    const x = xFor(tick);
+    svg.appendChild(svgEl("line", { x1: x, x2: x, y1: axisY, y2: axisY + 5, stroke: INK.gridStrong }));
+    svg.appendChild(
+      svgText(x, axisY + 20, `${Math.round(tick * 100)}%`, {
+        "text-anchor": tick === 0 ? "start" : tick === 1 ? "end" : "middle",
+      }),
+    );
+  }
+
+  // Prior and median reference lines.
+  const priorX = xFor(BASE_PRIOR_PROB);
   svg.appendChild(
     svgEl("line", {
-      x1: padLeft,
-      y1: svgHeight - padBottom,
-      x2: svgWidth - padRight,
-      y2: svgHeight - padBottom,
-      stroke: "#282434",
-      "stroke-width": 1,
+      x1: priorX,
+      x2: priorX,
+      y1: padT,
+      y2: axisY,
+      stroke: INK.gridStrong,
+      "stroke-dasharray": "4 4",
+    }),
+  );
+  svg.appendChild(
+    svgText(priorX - 6, axisY - 8, "Prior 35%", {
+      "text-anchor": "end",
+      "paint-order": "stroke",
+      stroke: INK.surface,
+      "stroke-width": 4,
+    }),
+  );
+  const medX = xFor(med);
+  svg.appendChild(
+    svgEl("line", { x1: medX, x2: medX, y1: padT - 6, y2: axisY, stroke: INK.gold, "stroke-width": 1.25 }),
+  );
+  svg.appendChild(
+    svgText(medX + (medX > width - 140 ? -6 : 6), padT - 9, `Median ${formatPct(med)}`, {
+      "text-anchor": medX > width - 140 ? "end" : "start",
+      fill: INK.goldBright,
+      "font-weight": 600,
     }),
   );
 
-  counts.forEach(({ band, count }, idx) => {
-    const centerX = padLeft + slotWidth * (idx + 0.5);
-    const barX = centerX - barWidth / 2;
-    const rawHeight = count > 0 ? Math.max(6, (count / maxCount) * plotHeight) : 2;
-    const barY = svgHeight - padBottom - rawHeight;
-    const isActive = selectedBand === band.id;
-    const isDimmed = selectedBand !== "ALL" && !isActive;
-
-    const rect = svgEl("rect", {
-      x: barX.toFixed(1),
-      y: barY.toFixed(1),
-      width: barWidth.toFixed(1),
-      height: rawHeight.toFixed(1),
-      rx: 4,
-      fill: count === 0 ? "#1e1c28" : isActive ? "url(#hrb-bar-active)" : "url(#hrb-bar-grad)",
-      opacity: isDimmed ? "0.42" : "1",
-      stroke: isActive ? "#e6c98a" : "none",
-      "stroke-width": isActive ? "1.5" : "0",
+  // Binned dot plot: each column stacks symmetrically and compresses when crowded.
+  const radius = list.length > 600 ? 2.6 : list.length > 250 ? 3.2 : 4.2;
+  const diameter = radius * 2 + 1;
+  const columns = Math.max(10, Math.floor(plotW / diameter));
+  const bins = new Map();
+  for (const alert of list) {
+    const col = Math.round(Math.min(1, Math.max(0, alert.refind_probability)) * (columns - 1));
+    if (!bins.has(col)) bins.set(col, []);
+    bins.get(col).push(alert);
+  }
+  const tierRank = { mega: 0, irruptive: 1, notable: 2 };
+  const halfSpan = (plotH - diameter) / 2;
+  const placed = [];
+  for (const [col, members] of bins) {
+    members.sort((a, b) => (tierRank[a.rarity_tier] ?? 2) - (tierRank[b.rarity_tier] ?? 2));
+    const levels = Math.ceil((members.length - 1) / 2);
+    const step = levels > 0 ? Math.min(diameter, halfSpan / levels) : diameter;
+    const cx = padL + (col / (columns - 1)) * plotW;
+    members.forEach((alert, k) => {
+      const level = Math.ceil(k / 2);
+      const direction = k % 2 === 1 ? -1 : 1;
+      placed.push({ alert, cx, cy: centerY + direction * level * step });
     });
-    svg.appendChild(rect);
-
-    const countLabel = svgEl("text", {
-      x: centerX.toFixed(1),
-      y: Math.max(12, barY - 5).toFixed(1),
-      "text-anchor": "middle",
-      fill: isActive ? "#e6c98a" : "#c7c1d1",
-      "font-size": "10.5",
-      "font-weight": "700",
-    });
-    countLabel.textContent = String(count);
-    svg.appendChild(countLabel);
-
-    const axisLabel = svgEl("text", {
-      x: centerX.toFixed(1),
-      y: svgHeight - 6,
-      "text-anchor": "middle",
-      fill: isActive ? "#e6c98a" : "#968fa3",
-      "font-size": "10",
-      "font-weight": isActive ? "700" : "500",
-    });
-    axisLabel.textContent = band.label;
-    svg.appendChild(axisLabel);
-  });
-
-  const bandBtns = el("div", "band-filter-row");
-  bandBtns.setAttribute("role", "group");
-  bandBtns.setAttribute("aria-label", "Filter by probability band");
-
-  for (const { band, count } of counts) {
-    const btn = el("button", "band-chip tabular");
-    btn.type = "button";
-    const pressed = selectedBand === band.id;
-    btn.setAttribute("aria-pressed", String(pressed));
-    btn.textContent = `${band.label} (${count})`;
-    btn.addEventListener("click", () => {
-      if (onSelectBand) onSelectBand(pressed ? "ALL" : band.id);
-    });
-    bandBtns.appendChild(btn);
   }
 
-  container.replaceChildren(head, svg, bandBtns);
+  const dots = svgEl("g", { class: "swarm-dots" });
+  const drawOrder = placed.toSorted(
+    (a, b) => (tierRank[b.alert.rarity_tier] ?? 2) - (tierRank[a.alert.rarity_tier] ?? 2),
+  );
+  let selectedPoint = null;
+  for (const point of drawOrder) {
+    const { alert, cx, cy } = point;
+    const tierInfo = TIER_META[alert.rarity_tier] ?? TIER_META.notable;
+    const isDimmed =
+      !matchesOddsBand(alert.refind_probability, selectedBand) ||
+      (selectedTier !== "ALL" && alert.rarity_tier !== selectedTier);
+    if (alert.alert_id === selectedAlertId) selectedPoint = point;
+    dots.appendChild(
+      svgEl("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: alert.rarity_tier === "notable" ? radius : radius + 0.8,
+        fill: tierInfo.color,
+        opacity: isDimmed ? 0.16 : alert.rarity_tier === "notable" ? 0.78 : 1,
+        "data-id": alert.alert_id,
+        class: "swarm-dot",
+      }),
+    );
+  }
+  svg.appendChild(dots);
+
+  if (selectedPoint) {
+    const { alert, cx, cy } = selectedPoint;
+    svg.appendChild(
+      svgEl("circle", {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: radius + 5,
+        fill: "none",
+        stroke: INK.goldBright,
+        "stroke-width": 1.75,
+        "pointer-events": "none",
+      }),
+    );
+    const leftSide = cx > width * 0.68;
+    svg.appendChild(
+      svgText(leftSide ? cx - radius - 10 : cx + radius + 10, Math.max(padT + 12, cy - 10), alert.common_name, {
+        "text-anchor": leftSide ? "end" : "start",
+        fill: INK.primary,
+        "font-weight": 600,
+        "paint-order": "stroke",
+        stroke: INK.surface,
+        "stroke-width": 5,
+        "pointer-events": "none",
+      }),
+    );
+  }
+
+  const hoverRing = svgEl("circle", {
+    r: radius + 4,
+    fill: "none",
+    stroke: INK.primary,
+    "stroke-width": 1.5,
+    "pointer-events": "none",
+    visibility: "hidden",
+  });
+  svg.appendChild(hoverRing);
+
+  dots.addEventListener("pointerover", (event) => {
+    const target = event.target;
+    if (!(target instanceof SVGCircleElement)) return;
+    const alert = byId.get(target.dataset.id);
+    if (!alert) return;
+    hoverRing.setAttribute("cx", target.getAttribute("cx"));
+    hoverRing.setAttribute("cy", target.getAttribute("cy"));
+    hoverRing.setAttribute("visibility", "visible");
+    const tierInfo = TIER_META[alert.rarity_tier] ?? TIER_META.notable;
+    const tierSpan = el("span", "tier-text", tierInfo.label);
+    tierSpan.dataset.tier = alert.rarity_tier;
+    const oddsText =
+      oddsFormat === "american"
+        ? `${alert.implied_odds} (${formatPct(alert.refind_probability)})`
+        : `${formatPct(alert.refind_probability)} (${alert.implied_odds})`;
+    readout.replaceChildren(
+      el("strong", "swarm-readout-name", alert.common_name),
+      tierSpan,
+      el("span", "swarm-readout-odds tabular", oddsText),
+      el("span", "muted", `${alert.hotspot_name} · ${alert.ontario_region}`),
+    );
+  });
+  svg.addEventListener("pointerleave", () => {
+    hoverRing.setAttribute("visibility", "hidden");
+    resetReadout();
+  });
+  dots.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof SVGCircleElement)) return;
+    const alert = byId.get(target.dataset.id);
+    if (alert) onSelectAlert?.(alert);
+  });
+
+  container.replaceChildren(head, bandRow, svg, readout);
 }
 
 /**
- * Render Ontario Corridor Density & Mean Refind Matrix.
+ * Render a corridor by taxon heatmap of active lines with mean refind per corridor.
  */
 export function renderCorridorMatrix(
   container,
   allAlerts,
   regions,
-  { selectedRegion = "ALL", onSelectRegion } = {},
+  { selectedRegion = "ALL", selectedTaxon = "ALL", onSelectRegion, onSelectCell } = {},
 ) {
   if (!container) return;
   const list = Array.isArray(allAlerts) ? allAlerts : [];
@@ -450,60 +661,101 @@ export function renderCorridorMatrix(
 
   const stats = regionList.map((region) => {
     const matching = list.filter((a) => a.ontario_region === region);
-    const meanProb =
-      matching.length > 0
-        ? matching.reduce((acc, item) => acc + Number(item.refind_probability ?? 0), 0) /
-          matching.length
-        : 0;
+    const byTaxon = Object.fromEntries(TAXON_COLUMNS.map((t) => [t.key, 0]));
+    let probSum = 0;
+    for (const a of matching) {
+      const key = a.taxon_group ?? "birds";
+      if (byTaxon[key] !== undefined) byTaxon[key] += 1;
+      probSum += Number(a.refind_probability ?? 0);
+    }
     return {
       region,
-      count: matching.length,
-      meanProb,
+      byTaxon,
+      total: matching.length,
+      meanProb: matching.length > 0 ? probSum / matching.length : 0,
     };
   });
+  stats.sort((a, b) => b.total - a.total || b.meanProb - a.meanProb);
+  const maxCell = Math.max(1, ...stats.flatMap((s) => Object.values(s.byTaxon)));
 
-  stats.sort((a, b) => b.count - a.count || b.meanProb - a.meanProb);
-  const maxCount = Math.max(1, ...stats.map((s) => s.count));
+  const head = createPanelHeader("Corridor activity by taxon", `${regionList.length} corridors`);
 
-  const head = createPanelHeader("Corridor Activity", `${regionList.length} corridors`);
-  const matrixList = el("div", "corridor-matrix-list");
-  matrixList.setAttribute("role", "group");
-  matrixList.setAttribute("aria-label", "Filter by Ontario corridor density");
-
-  for (const row of stats) {
-    const btn = el("button", "corridor-row");
-    btn.type = "button";
-    const isActive = selectedRegion === row.region;
-    btn.setAttribute("aria-pressed", String(isActive));
-
-    const labelRow = el("div", "corridor-row-top");
-    labelRow.append(
-      el("span", "corridor-name", row.region),
-      el(
-        "span",
-        "corridor-stat tabular",
-        row.count > 0 ? `${row.count} · ${formatPct(row.meanProb)} avg` : "0",
-      ),
-    );
-
-    const track = el("div", "corridor-bar-track");
-    track.setAttribute("aria-hidden", "true");
-    const fill = el("div", "corridor-bar-fill");
-    fill.style.inlineSize = `${row.count > 0 ? Math.max(5, (row.count / maxCount) * 100) : 0}%`;
-    track.appendChild(fill);
-
-    btn.append(labelRow, track);
-    btn.addEventListener("click", () => {
-      if (onSelectRegion) onSelectRegion(isActive ? "ALL" : row.region);
-    });
-    matrixList.appendChild(btn);
+  const table = el("table", "heatmap-table");
+  table.appendChild(el("caption", "visually-hidden", "Active lines per Ontario corridor and taxon"));
+  const thead = el("thead");
+  const headRow = el("tr");
+  const corner = el("th", "heatmap-corner", "Corridor");
+  corner.scope = "col";
+  headRow.appendChild(corner);
+  for (const taxon of TAXON_COLUMNS) {
+    const th = el("th", "heatmap-col");
+    th.scope = "col";
+    th.dataset.active = String(selectedTaxon === taxon.key);
+    const abbr = el("abbr", "", taxon.short);
+    abbr.title = taxon.label;
+    th.appendChild(abbr);
+    headRow.appendChild(th);
   }
+  const avgHead = el("th", "heatmap-col heatmap-avg-col", "Avg refind");
+  avgHead.scope = "col";
+  headRow.appendChild(avgHead);
+  thead.appendChild(headRow);
 
-  container.replaceChildren(head, matrixList);
+  const tbody = el("tbody");
+  for (const row of stats) {
+    const tr = el("tr");
+    const rowActive = selectedRegion === row.region;
+    tr.dataset.active = String(rowActive);
+
+    const th = el("th", "heatmap-row-head");
+    th.scope = "row";
+    const rowBtn = el("button", "heatmap-row-btn");
+    rowBtn.type = "button";
+    rowBtn.title = row.region;
+    rowBtn.setAttribute("aria-pressed", String(rowActive && selectedTaxon === "ALL"));
+    rowBtn.append(el("span", "heatmap-row-name", row.region), el("span", "heatmap-row-total tabular", row.total));
+    rowBtn.addEventListener("click", () => onSelectRegion?.(rowActive ? "ALL" : row.region));
+    th.appendChild(rowBtn);
+    tr.appendChild(th);
+
+    for (const taxon of TAXON_COLUMNS) {
+      const count = row.byTaxon[taxon.key];
+      const td = el("td");
+      const cell = el("button", "heat-cell tabular", count > 0 ? numberFmt.format(count) : "0");
+      cell.type = "button";
+      const intensity = count === 0 ? 0 : 0.14 + 0.86 * Math.sqrt(count / maxCell);
+      cell.style.setProperty("--heat", intensity.toFixed(3));
+      cell.dataset.strong = String(intensity > 0.58);
+      cell.dataset.empty = String(count === 0);
+      const pressed = rowActive && selectedTaxon === taxon.key;
+      cell.setAttribute("aria-pressed", String(pressed));
+      cell.setAttribute("aria-label", `${count} ${taxon.label.toLowerCase()} lines in ${row.region}`);
+      cell.addEventListener("click", () => onSelectCell?.(row.region, taxon.key, pressed));
+      td.appendChild(cell);
+      tr.appendChild(td);
+    }
+
+    const avgTd = el("td", "heat-avg");
+    const avgWrap = el("span", "heat-avg-wrap");
+    const track = el("span", "heat-avg-track");
+    track.setAttribute("aria-hidden", "true");
+    const fill = el("span", "heat-avg-fill");
+    fill.style.inlineSize = `${Math.round(row.meanProb * 100)}%`;
+    track.appendChild(fill);
+    avgWrap.append(track, el("span", "heat-avg-value tabular", row.total > 0 ? formatPct(row.meanProb) : "n/a"));
+    avgTd.appendChild(avgWrap);
+    tr.appendChild(avgTd);
+    tbody.appendChild(tr);
+  }
+  table.append(thead, tbody);
+
+  const scroller = el("div", "heatmap-scroll");
+  scroller.appendChild(table);
+  container.replaceChildren(head, scroller);
 }
 
 /**
- * Render Recency vs. Refind Probability Scatter Plot with deterministic decay baseline.
+ * Render recency vs refind probability against the deterministic decay baseline.
  */
 export function renderDecayScatterPlot(
   container,
@@ -513,114 +765,95 @@ export function renderDecayScatterPlot(
   if (!container) return;
   const list = Array.isArray(alerts) ? alerts : [];
   const refMs = !Number.isNaN(parseMs(generatedAt)) ? parseMs(generatedAt) : Date.now();
+  const byId = new Map(list.map((a) => [a.alert_id, a]));
 
-  const head = createPanelHeader("Recency vs. Refind Model", "0–72h window");
+  const head = createPanelHeader("Recency decay", "Last 72 hours");
 
-  const svgWidth = 360;
-  const svgHeight = 160;
-  const padLeft = 32;
-  const padRight = 12;
-  const padTop = 12;
-  const padBottom = 24;
-  const plotW = svgWidth - padLeft - padRight;
-  const plotH = svgHeight - padTop - padBottom;
-
-  const xForHours = (hours) => padLeft + (Math.min(72, Math.max(0, hours)) / 72) * plotW;
-  const yForProb = (prob) => padTop + (1 - Math.min(1, Math.max(0, prob))) * plotH;
+  const width = innerWidth(container, 420);
+  const height = 236;
+  const padL = 40;
+  const padR = 12;
+  const padT = 12;
+  const padB = 46;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const xForHours = (hours) => padL + (Math.min(72, Math.max(0, hours)) / 72) * plotW;
+  const yForProb = (prob) => padT + (1 - Math.min(1, Math.max(0, prob))) * plotH;
 
   const svg = svgEl("svg", {
-    viewBox: `0 0 ${svgWidth} ${svgHeight}`,
+    viewBox: `0 0 ${width} ${height}`,
     class: "viz-svg scatter-svg",
     role: "img",
   });
   svg.appendChild(svgEl("title", {})).textContent =
-    `Scatter plot of ${list.length} active Ontario alerts comparing hours since last seen against refind probability`;
+    `Scatter plot of ${list.length} active lines comparing hours since last seen with refind probability`;
 
-  // Horizontal probability gridlines
-  for (const pct of [0.25, 0.5, 0.75]) {
+  for (const pct of [0.25, 0.5, 0.75, 1]) {
     const y = yForProb(pct);
     svg.appendChild(
-      svgEl("line", {
-        x1: padLeft,
-        y1: y.toFixed(1),
-        x2: svgWidth - padRight,
-        y2: y.toFixed(1),
-        stroke: "#221f2d",
-        "stroke-width": 1,
-      }),
+      svgEl("line", { x1: padL, y1: y.toFixed(1), x2: width - padR, y2: y.toFixed(1), stroke: INK.grid }),
     );
-    const lbl = svgEl("text", {
-      x: padLeft - 5,
-      y: (y + 3).toFixed(1),
-      "text-anchor": "end",
-      fill: "#968fa3",
-      "font-size": "9.5",
-    });
-    lbl.textContent = `${Math.round(pct * 100)}%`;
-    svg.appendChild(lbl);
+    svg.appendChild(svgText(padL - 6, (y + 4).toFixed(1), `${Math.round(pct * 100)}%`, { "text-anchor": "end" }));
   }
 
-  // Vertical hour axis ticks (0h, 2h, 6h, 18h, 36h, 72h)
+  const axisY = height - padB;
+  svg.appendChild(svgEl("line", { x1: padL, x2: width - padR, y1: axisY, y2: axisY, stroke: INK.gridStrong }));
   for (const hr of [0, 6, 18, 36, 72]) {
     const x = xForHours(hr);
+    svg.appendChild(svgEl("line", { x1: x, x2: x, y1: axisY, y2: axisY + 5, stroke: INK.gridStrong }));
     svg.appendChild(
-      svgEl("line", {
-        x1: x.toFixed(1),
-        y1: padTop,
-        x2: x.toFixed(1),
-        y2: svgHeight - padBottom,
-        stroke: "#1c1a25",
-        "stroke-width": 1,
-      }),
+      svgText(x, axisY + 19, `${hr}h`, { "text-anchor": hr === 72 ? "end" : hr === 0 ? "start" : "middle" }),
     );
-    const lbl = svgEl("text", {
-      x: x.toFixed(1),
-      y: svgHeight - 7,
-      "text-anchor": hr === 72 ? "end" : hr === 0 ? "start" : "middle",
-      fill: "#968fa3",
-      "font-size": "9.5",
-    });
-    lbl.textContent = `${hr}h`;
-    svg.appendChild(lbl);
   }
+  svg.appendChild(
+    svgText(padL + plotW / 2, height - 4, "Hours since last seen", { "text-anchor": "middle" }),
+  );
 
-  // Deterministic recency baseline curve (0.45 prior + recency step)
+  // Deterministic recency baseline (35% prior plus recency step) with a soft area underneath.
   const decaySteps = [
-    [0, 0.75],
-    [2, 0.75],
-    [2, 0.67],
-    [6, 0.67],
+    [0, 0.65],
+    [2, 0.65],
+    [2, 0.57],
     [6, 0.57],
-    [18, 0.57],
+    [6, 0.47],
     [18, 0.47],
-    [36, 0.47],
-    [36, 0.33],
-    [72, 0.33],
+    [18, 0.37],
+    [36, 0.37],
+    [36, 0.23],
+    [72, 0.23],
   ];
+  const stepPoints = decaySteps.map(([h, p]) => `${xForHours(h).toFixed(1)},${yForProb(p).toFixed(1)}`);
+  svg.appendChild(
+    svgEl("polygon", {
+      points: [`${xForHours(0)},${axisY}`, ...stepPoints, `${xForHours(72)},${axisY}`].join(" "),
+      fill: "rgba(212, 175, 100, 0.06)",
+    }),
+  );
   svg.appendChild(
     svgEl("polyline", {
       fill: "none",
-      stroke: "#5a526c",
-      "stroke-width": "1.5",
-      "stroke-dasharray": "4 3",
-      points: decaySteps
-        .map(([h, p]) => `${xForHours(h).toFixed(1)},${yForProb(p).toFixed(1)}`)
-        .join(" "),
+      stroke: INK.gold,
+      "stroke-opacity": 0.7,
+      "stroke-width": 1.5,
+      "stroke-dasharray": "5 4",
+      points: stepPoints.join(" "),
     }),
   );
 
-  // Prioritize mega, irruptive, selected, and top confirmations up to 120 points
-  const prioritized = [...list]
-    .sort((a, b) => {
+  const tierRank = { mega: 3, irruptive: 2, notable: 0 };
+  const prioritized = list
+    .toSorted((a, b) => {
       const aSel = a.alert_id === selectedAlertId ? 10 : 0;
       const bSel = b.alert_id === selectedAlertId ? 10 : 0;
-      const aTier = a.rarity_tier === "mega" ? 3 : a.rarity_tier === "irruptive" ? 2 : 0;
-      const bTier = b.rarity_tier === "mega" ? 3 : b.rarity_tier === "irruptive" ? 2 : 0;
-      return bSel + bTier - (aSel + aTier) || b.confirmation_count - a.confirmation_count;
+      return (
+        bSel + (tierRank[b.rarity_tier] ?? 0) - (aSel + (tierRank[a.rarity_tier] ?? 0)) ||
+        b.confirmation_count - a.confirmation_count
+      );
     })
-    .slice(0, 120)
+    .slice(0, 180)
     .reverse();
 
+  const dots = svgEl("g", { class: "scatter-dots" });
   for (const alert of prioritized) {
     const seenMs = parseMs(alert.last_seen_at);
     const hoursAgo = Number.isNaN(seenMs) ? 12 : Math.max(0, (refMs - seenMs) / 3_600_000);
@@ -634,10 +867,10 @@ export function renderDecayScatterPlot(
         svgEl("circle", {
           cx: cx.toFixed(1),
           cy: cy.toFixed(1),
-          r: "8",
-          fill: "rgba(212, 175, 100, 0.22)",
-          stroke: "#d4af64",
-          "stroke-width": "1.5",
+          r: 9,
+          fill: "rgba(212, 175, 100, 0.18)",
+          stroke: INK.goldBright,
+          "stroke-width": 1.5,
         }),
       );
     }
@@ -645,46 +878,37 @@ export function renderDecayScatterPlot(
     const dot = svgEl("circle", {
       cx: cx.toFixed(1),
       cy: cy.toFixed(1),
-      r: isSelected ? "4.8" : alert.rarity_tier === "notable" ? "3.2" : "4.2",
+      r: isSelected ? 5 : alert.rarity_tier === "notable" ? 3.2 : 4.4,
       fill: tierInfo.color,
-      stroke: "#0d0c11",
-      "stroke-width": "1",
-      opacity: isSelected ? "1" : "0.88",
+      stroke: INK.surface,
+      "stroke-width": 1,
+      opacity: isSelected ? 1 : 0.85,
       class: "scatter-point",
+      "data-id": alert.alert_id,
     });
-    dot.setAttribute("tabindex", "0");
-    dot.setAttribute("role", "button");
-    dot.setAttribute(
-      "aria-label",
-      `${alert.common_name}, ${formatPct(alert.refind_probability)}, ${hoursAgo.toFixed(1)}h ago`,
-    );
     dot.appendChild(svgEl("title", {})).textContent =
       `${alert.common_name} · ${formatPct(alert.refind_probability)} (${alert.implied_odds}) · ${hoursAgo.toFixed(1)}h ago`;
-
-    dot.addEventListener("click", () => {
-      if (onSelectAlert) onSelectAlert(alert);
-    });
-    dot.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        if (onSelectAlert) onSelectAlert(alert);
-      }
-    });
-
-    svg.appendChild(dot);
+    dots.appendChild(dot);
   }
+  dots.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof SVGCircleElement)) return;
+    const alert = byId.get(target.dataset.id);
+    if (alert) onSelectAlert?.(alert);
+  });
+  svg.appendChild(dots);
 
   const caption = el(
     "p",
     "viz-caption",
-    "Dashed line: 45% prior + recency decay. Points above curve have positive confirmations/weather.",
+    "Dashed curve is the 35% prior with recency decay. Points above it carry confirmation or weather boosts.",
   );
 
   container.replaceChildren(head, svg, caption);
 }
 
 /**
- * Build upgraded SVG area + line sparkline for alert cards.
+ * Build an area + line sparkline for ledger rows.
  */
 export function buildCardSparklineSvg(history, trendDirection = "steady") {
   const width = 112;
@@ -701,9 +925,9 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
       : [{ refind_probability: BASE_PRIOR_PROB }];
 
   const strokeColor = TREND_COLORS[trendDirection] ?? TREND_COLORS.steady;
+  const yFor = (prob) => Math.round((1 - Math.min(1, Math.max(0, Number(prob ?? 0.5)))) * 22) + 4;
 
-  // 45% prior dashed guide
-  const priorY = Math.round((1 - BASE_PRIOR_PROB) * 22) + 4;
+  const priorY = yFor(BASE_PRIOR_PROB);
   svg.appendChild(
     svgEl("line", {
       x1: 3,
@@ -719,15 +943,13 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
   const coords =
     points.length === 1
       ? [
-          { x: 5, y: Math.round((1 - Math.min(1, Math.max(0, Number(points[0].refind_probability ?? 0.5)))) * 22) + 4 },
-          { x: width - 5, y: Math.round((1 - Math.min(1, Math.max(0, Number(points[0].refind_probability ?? 0.5)))) * 22) + 4 },
+          { x: 5, y: yFor(points[0].refind_probability) },
+          { x: width - 5, y: yFor(points[0].refind_probability) },
         ]
-      : points.map((pt, index) => {
-          const x = Math.round((index / (points.length - 1)) * (width - 10)) + 5;
-          const clamped = Math.min(1, Math.max(0, Number(pt.refind_probability ?? 0.5)));
-          const y = Math.round((1 - clamped) * 22) + 4;
-          return { x, y };
-        });
+      : points.map((pt, index) => ({
+          x: Math.round((index / (points.length - 1)) * (width - 10)) + 5,
+          y: yFor(pt.refind_probability),
+        }));
 
   const areaPoints = [
     `${coords[0].x},${height - 2}`,
@@ -735,14 +957,7 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
     `${coords[coords.length - 1].x},${height - 2}`,
   ].join(" ");
 
-  svg.appendChild(
-    svgEl("polygon", {
-      points: areaPoints,
-      fill: strokeColor,
-      "fill-opacity": "0.12",
-    }),
-  );
-
+  svg.appendChild(svgEl("polygon", { points: areaPoints, fill: strokeColor, "fill-opacity": "0.12" }));
   svg.appendChild(
     svgEl("polyline", {
       fill: "none",
@@ -756,21 +971,14 @@ export function buildCardSparklineSvg(history, trendDirection = "steady") {
 
   const last = coords[coords.length - 1];
   svg.appendChild(
-    svgEl("circle", {
-      cx: last.x,
-      cy: last.y,
-      r: "3",
-      fill: strokeColor,
-      stroke: "#0d0c11",
-      "stroke-width": "1",
-    }),
+    svgEl("circle", { cx: last.x, cy: last.y, r: "3", fill: strokeColor, stroke: INK.canvas, "stroke-width": "1" }),
   );
 
   return svg;
 }
 
 /**
- * Render horizontal Probability Waterfall inside the Desk Briefing drawer.
+ * Render the refind factor waterfall inside the briefing drawer.
  */
 export function renderProbabilityWaterfall(container, alert) {
   if (!container || !alert) return;
@@ -779,13 +987,7 @@ export function renderProbabilityWaterfall(container, alert) {
   const rows = [];
   let running = BASE_PRIOR_PROB;
 
-  rows.push({
-    label: "Base Prior",
-    deltaLabel: "45%",
-    start: 0,
-    end: BASE_PRIOR_PROB,
-    kind: "base",
-  });
+  rows.push({ label: "Base prior", deltaLabel: "35%", start: 0, end: BASE_PRIOR_PROB, kind: "base" });
 
   for (const factor of factors) {
     const impact = Number(factor.impact ?? 0);
@@ -801,7 +1003,7 @@ export function renderProbabilityWaterfall(container, alert) {
   }
 
   rows.push({
-    label: `Clamped Line (${alert.implied_odds})`,
+    label: `Clamped line (${alert.implied_odds})`,
     deltaLabel: formatPct(alert.refind_probability),
     start: 0,
     end: Number(alert.refind_probability ?? running),
@@ -814,10 +1016,7 @@ export function renderProbabilityWaterfall(container, alert) {
     item.dataset.kind = row.kind;
 
     const top = el("div", "waterfall-row-head");
-    top.append(
-      el("span", "waterfall-label", row.label),
-      el("span", "waterfall-delta tabular", row.deltaLabel),
-    );
+    top.append(el("span", "waterfall-label", row.label), el("span", "waterfall-delta tabular", row.deltaLabel));
 
     const track = el("div", "waterfall-track");
     track.setAttribute("aria-hidden", "true");
@@ -836,7 +1035,7 @@ export function renderProbabilityWaterfall(container, alert) {
 }
 
 /**
- * Render full-width annotated Line Movement History chart inside the drawer.
+ * Render the line movement history chart inside the briefing drawer.
  */
 export function renderBriefingHistoryChart(container, alert) {
   if (!container || !alert) return;
@@ -851,58 +1050,38 @@ export function renderBriefingHistoryChart(container, alert) {
   const peak = Math.max(...probs);
   const netMove = current - opening;
 
-  const svgWidth = 420;
-  const svgHeight = 128;
-  const padLeft = 34;
-  const padRight = 14;
-  const padTop = 12;
-  const padBottom = 22;
-  const plotW = svgWidth - padLeft - padRight;
-  const plotH = svgHeight - padTop - padBottom;
-
-  const yForProb = (p) => padTop + (1 - Math.min(1, Math.max(0, p))) * plotH;
+  const width = innerWidth(container, 480);
+  const height = 156;
+  const padL = 40;
+  const padR = 12;
+  const padT = 12;
+  const padB = 28;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const yForProb = (p) => padT + (1 - Math.min(1, Math.max(0, p))) * plotH;
 
   const svg = svgEl("svg", {
-    viewBox: `0 0 ${svgWidth} ${svgHeight}`,
+    viewBox: `0 0 ${width} ${height}`,
     class: "viz-svg history-svg",
     role: "img",
   });
   svg.appendChild(svgEl("title", {})).textContent =
     `Line movement history for ${alert.common_name}: opening ${formatPct(opening)}, peak ${formatPct(peak)}, current ${formatPct(current)}`;
 
-  for (const refProb of [0.25, 0.5, 0.75]) {
+  for (const refProb of [0.25, 0.5, 0.75, 1]) {
     const y = yForProb(refProb);
-    svg.appendChild(
-      svgEl("line", {
-        x1: padLeft,
-        y1: y.toFixed(1),
-        x2: svgWidth - padRight,
-        y2: y.toFixed(1),
-        stroke: "#221f2d",
-        "stroke-width": 1,
-      }),
-    );
-    const lbl = svgEl("text", {
-      x: padLeft - 5,
-      y: (y + 3).toFixed(1),
-      "text-anchor": "end",
-      fill: "#968fa3",
-      "font-size": "9.5",
-    });
-    lbl.textContent = `${Math.round(refProb * 100)}%`;
-    svg.appendChild(lbl);
+    svg.appendChild(svgEl("line", { x1: padL, y1: y.toFixed(1), x2: width - padR, y2: y.toFixed(1), stroke: INK.grid }));
+    svg.appendChild(svgText(padL - 6, (y + 4).toFixed(1), `${Math.round(refProb * 100)}%`, { "text-anchor": "end" }));
   }
 
-  // 45% prior dashed reference
   const priorY = yForProb(BASE_PRIOR_PROB);
   svg.appendChild(
     svgEl("line", {
-      x1: padLeft,
+      x1: padL,
       y1: priorY.toFixed(1),
-      x2: svgWidth - padRight,
+      x2: width - padR,
       y2: priorY.toFixed(1),
-      stroke: "#5a526c",
-      "stroke-width": 1,
+      stroke: INK.gridStrong,
       "stroke-dasharray": "4 3",
     }),
   );
@@ -910,32 +1089,30 @@ export function renderBriefingHistoryChart(container, alert) {
   const coords =
     rawHistory.length === 1
       ? [
-          { x: padLeft + 8, y: yForProb(probs[0]) },
-          { x: svgWidth - padRight - 8, y: yForProb(probs[0]) },
+          { x: padL + 8, y: yForProb(probs[0]) },
+          { x: width - padR - 8, y: yForProb(probs[0]) },
         ]
       : rawHistory.map((pt, idx) => ({
-          x: padLeft + (idx / (rawHistory.length - 1)) * plotW,
+          x: padL + (idx / (rawHistory.length - 1)) * plotW,
           y: yForProb(Number(pt.refind_probability ?? current)),
         }));
 
-  const areaPts = [
-    `${coords[0].x.toFixed(1)},${(svgHeight - padBottom).toFixed(1)}`,
-    ...coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`),
-    `${coords[coords.length - 1].x.toFixed(1)},${(svgHeight - padBottom).toFixed(1)}`,
-  ].join(" ");
-
+  const baseY = height - padB;
   svg.appendChild(
     svgEl("polygon", {
-      points: areaPts,
-      fill: "#d4af64",
-      "fill-opacity": "0.11",
+      points: [
+        `${coords[0].x.toFixed(1)},${baseY}`,
+        ...coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`),
+        `${coords[coords.length - 1].x.toFixed(1)},${baseY}`,
+      ].join(" "),
+      fill: INK.gold,
+      "fill-opacity": "0.1",
     }),
   );
-
   svg.appendChild(
     svgEl("polyline", {
       fill: "none",
-      stroke: "#d4af64",
+      stroke: INK.gold,
       "stroke-width": "2.2",
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
@@ -943,41 +1120,29 @@ export function renderBriefingHistoryChart(container, alert) {
     }),
   );
 
-  for (let i = 0; i < coords.length; i += 1) {
+  coords.forEach((c, i) => {
     const isLast = i === coords.length - 1;
     svg.appendChild(
       svgEl("circle", {
-        cx: coords[i].x.toFixed(1),
-        cy: coords[i].y.toFixed(1),
+        cx: c.x.toFixed(1),
+        cy: c.y.toFixed(1),
         r: isLast ? "4.2" : "2.6",
-        fill: isLast ? "#e6c98a" : "#a996d4",
-        stroke: "#0d0c11",
+        fill: isLast ? INK.goldBright : "#a996d4",
+        stroke: INK.canvas,
         "stroke-width": "1.2",
       }),
     );
-  }
+  });
 
-  // Start and latest ET labels
-  const startTxt = svgEl("text", {
-    x: padLeft,
-    y: svgHeight - 5,
-    "text-anchor": "start",
-    fill: "#968fa3",
-    "font-size": "9.5",
-  });
-  startTxt.textContent = formatShortEt(rawHistory[0].recorded_at);
-  const endTxt = svgEl("text", {
-    x: svgWidth - padRight,
-    y: svgHeight - 5,
-    "text-anchor": "end",
-    fill: "#c7c1d1",
-    "font-size": "9.5",
-  });
-  endTxt.textContent =
-    rawHistory.length === 1
-      ? "Opening snapshot"
-      : formatShortEt(rawHistory[rawHistory.length - 1].recorded_at);
-  svg.append(startTxt, endTxt);
+  svg.appendChild(svgText(padL, height - 6, formatShortEt(rawHistory[0].recorded_at), { "text-anchor": "start" }));
+  svg.appendChild(
+    svgText(
+      width - padR,
+      height - 6,
+      rawHistory.length === 1 ? "Opening snapshot" : formatShortEt(rawHistory[rawHistory.length - 1].recorded_at),
+      { "text-anchor": "end", fill: INK.secondary },
+    ),
+  );
 
   const statsStrip = el("div", "history-stats-strip");
   const makeStat = (label, value) => {
@@ -989,14 +1154,14 @@ export function renderBriefingHistoryChart(container, alert) {
     makeStat("Opening", formatPct(opening)),
     makeStat("Peak", formatPct(peak)),
     makeStat("Current", formatPct(current)),
-    makeStat("Net Move", rawHistory.length <= 1 ? "NEW" : formatSignedPct(netMove)),
+    makeStat("Net move", rawHistory.length <= 1 ? "New" : formatSignedPct(netMove)),
   );
 
   container.replaceChildren(svg, statsStrip);
 }
 
 /**
- * Render Wind Compass Rose and Weather Telemetry gauges inside the drawer.
+ * Render the wind compass rose and weather gauges inside the briefing drawer.
  */
 export function renderWeatherTelemetryViz(container, weather) {
   if (!container) return;
@@ -1009,65 +1174,35 @@ export function renderWeatherTelemetryViz(container, weather) {
 
   const angle = COMPASS_ANGLES[String(weather.wind_cardinal ?? "N").toUpperCase()] ?? 0;
 
-  const compassSvg = svgEl("svg", {
-    viewBox: "0 0 88 88",
-    class: "compass-svg",
-    role: "img",
-  });
+  const compassSvg = svgEl("svg", { viewBox: "0 0 88 88", class: "compass-svg", role: "img" });
   compassSvg.appendChild(svgEl("title", {})).textContent =
     `Wind compass showing ${weather.wind_cardinal} wind at ${Math.round(weather.wind_speed_kmh)} km/h, gusts ${Math.round(weather.wind_gusts_kmh)} km/h`;
 
   compassSvg.appendChild(
-    svgEl("circle", {
-      cx: 44,
-      cy: 44,
-      r: 36,
-      fill: "#100f15",
-      stroke: "#5a526c",
-      "stroke-width": "1.5",
-    }),
+    svgEl("circle", { cx: 44, cy: 44, r: 38, fill: "#100f15", stroke: "#5a526c", "stroke-width": "1.5" }),
   );
 
   for (const [label, x, y] of [
-    ["N", 44, 17],
-    ["E", 72, 47],
-    ["S", 44, 77],
-    ["W", 16, 47],
+    ["N", 44, 18],
+    ["E", 73, 48],
+    ["S", 44, 79],
+    ["W", 15, 48],
   ]) {
-    const t = svgEl("text", {
-      x,
-      y,
-      "text-anchor": "middle",
-      fill: label === "N" ? "#d4af64" : "#968fa3",
-      "font-size": "9",
-      "font-weight": "700",
-    });
-    t.textContent = label;
-    compassSvg.appendChild(t);
+    compassSvg.appendChild(
+      svgText(x, y, label, {
+        "text-anchor": "middle",
+        fill: label === "N" ? INK.gold : INK.muted,
+        "font-size": 11,
+        "font-weight": 700,
+      }),
+    );
   }
 
-  const needleGroup = svgEl("g", {
-    transform: `rotate(${angle} 44 44)`,
-  });
-  needleGroup.appendChild(
-    svgEl("polygon", {
-      points: "44,21 49,44 44,40 39,44",
-      fill: "#d4af64",
-    }),
-  );
-  needleGroup.appendChild(
-    svgEl("polygon", {
-      points: "44,67 48,44 44,48 40,44",
-      fill: "#5a526c",
-    }),
-  );
-  needleGroup.appendChild(
-    svgEl("circle", {
-      cx: 44,
-      cy: 44,
-      r: 3.5,
-      fill: "#f4f1ea",
-    }),
+  const needleGroup = svgEl("g", { transform: `rotate(${angle} 44 44)` });
+  needleGroup.append(
+    svgEl("polygon", { points: "44,22 49,44 44,40 39,44", fill: INK.gold }),
+    svgEl("polygon", { points: "44,66 48,44 44,48 40,44", fill: "#5a526c" }),
+    svgEl("circle", { cx: 44, cy: 44, r: 3.5, fill: INK.primary }),
   );
   compassSvg.appendChild(needleGroup);
 
@@ -1086,11 +1221,11 @@ export function renderWeatherTelemetryViz(container, weather) {
     makeCell("Precip", `${Number(weather.precipitation_mm).toFixed(1)} mm`),
   );
 
-  // Wind & Gusts threshold gauge (0-60 km/h, markers at 30 & 45 km/h)
+  // Wind and gust gauge (0-60 km/h, penalty markers at 30 and 45 km/h).
   const gaugeWrap = el("div", "wind-gauge-wrap");
   const gaugeLabel = el("div", "wind-gauge-head");
   gaugeLabel.append(
-    el("span", "", "Gust Severity Gauge"),
+    el("span", "", "Gust severity gauge"),
     el("span", "tabular muted", "Penalty thresholds: 30 / 45 km/h"),
   );
   const gaugeTrack = el("div", "wind-gauge-track");

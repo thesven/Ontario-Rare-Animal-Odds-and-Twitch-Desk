@@ -27,16 +27,16 @@ const FALLBACK_REGIONS = [
 ];
 
 const TIER_LABELS = {
-  mega: "★ MEGA",
-  irruptive: "◆ IRRUPTIVE",
-  notable: "● NOTABLE",
+  mega: "Mega rarity",
+  irruptive: "Irruptive",
+  notable: "Notable",
 };
 
 const TREND_LABELS = {
-  new: "NEW",
-  rising: "RISING",
-  fading: "FADING",
-  steady: "STEADY",
+  new: "New line",
+  rising: "Rising",
+  fading: "Fading",
+  steady: "Steady",
 };
 
 const TAXON_OPTIONS = [
@@ -107,7 +107,6 @@ const els = {
   mapMeta: document.getElementById("map-meta"),
   dialog: document.getElementById("briefing-dialog"),
   briefingCloseForm: document.getElementById("briefing-close-form"),
-  briefingKicker: document.getElementById("briefing-kicker"),
   briefingTitle: document.getElementById("briefing-title"),
   briefingSubtitle: document.getElementById("briefing-subtitle"),
   briefingMedia: document.getElementById("briefing-media"),
@@ -140,9 +139,9 @@ function formatRelativeAge(isoString) {
 }
 
 function formatTorontoTimestamp(isoString) {
-  if (!isoString) return "—";
+  if (!isoString) return "Unavailable";
   const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return "—";
+  if (Number.isNaN(parsed.getTime())) return "Unavailable";
   return `${torontoTimeFmt.format(parsed)} ET`;
 }
 
@@ -151,7 +150,7 @@ function formatProbabilityPct(probability) {
 }
 
 function formatTrendLabel(alert) {
-  const base = TREND_LABELS[alert.trend_direction] ?? "STEADY";
+  const base = TREND_LABELS[alert.trend_direction] ?? "Steady";
   if (alert.trend_direction === "rising" || alert.trend_direction === "fading") {
     const pctDelta = Math.round(alert.probability_delta * 100);
     const sign = pctDelta > 0 ? "+" : "";
@@ -330,12 +329,7 @@ function renderAnalyticsDeck(filteredAlerts) {
     state.selectedRegion === "ALL"
       ? taxonAlerts
       : taxonAlerts.filter((a) => a.ontario_region === state.selectedRegion);
-
-  renderFeaturedMoversStrip(els.featuredMoversStrip, filteredAlerts.length ? filteredAlerts : taxonAlerts, {
-    oddsFormat: state.oddsFormat,
-    selectedAlertId: state.selectedAlertId,
-    onSelectAlert: (alert) => selectAndOpenAlert(alert, { scrollIntoView: true }),
-  });
+  const openFromChart = (alert) => selectAndOpenAlert(alert, { scrollIntoView: true });
 
   renderTierBreakdownCard(els.vizTierBreakdown, regionScopedAlerts, {
     selectedTier: state.selectedTier,
@@ -347,57 +341,83 @@ function renderAnalyticsDeck(filteredAlerts) {
 
   renderOddsHistogram(els.vizOddsHistogram, regionScopedAlerts, {
     selectedBand: state.selectedBand,
+    selectedTier: state.selectedTier,
+    selectedAlertId: state.selectedAlertId,
+    oddsFormat: state.oddsFormat,
+    onSelectAlert: openFromChart,
     onSelectBand: (band) => {
       state.selectedBand = band;
       renderAll();
     },
   });
 
-  renderCorridorMatrix(els.vizCorridorMatrix, taxonAlerts, regions, {
+  renderCorridorMatrix(els.vizCorridorMatrix, allAlerts, regions, {
     selectedRegion: state.selectedRegion,
+    selectedTaxon: state.selectedTaxon,
     onSelectRegion: (region) => {
       state.selectedRegion = region;
       renderAll();
       mapController.focusRegion(region);
+    },
+    onSelectCell: (region, taxon, isPressed) => {
+      state.selectedRegion = isPressed ? "ALL" : region;
+      state.selectedTaxon = isPressed ? "ALL" : taxon;
+      renderAll();
+      mapController.focusRegion(state.selectedRegion);
     },
   });
 
   renderDecayScatterPlot(els.vizDecayScatter, filteredAlerts, {
     generatedAt: state.snapshot?.generated_at ?? null,
     selectedAlertId: state.selectedAlertId,
-    onSelectAlert: (alert) => selectAndOpenAlert(alert, { scrollIntoView: true }),
+    onSelectAlert: openFromChart,
   });
-}
 
-function createFactorChip(factor) {
-  const chip = document.createElement("span");
-  chip.className = "factor-chip";
-
-  const label = document.createElement("span");
-  label.textContent = factor.label;
-
-  const impact = document.createElement("span");
-  impact.className =
-    factor.impact >= 0 ? "factor-impact-pos tabular" : "factor-impact-neg tabular";
-  const pct = Math.round(factor.impact * 100);
-  impact.textContent = `${pct >= 0 ? "+" : ""}${pct}%`;
-
-  chip.append(label, impact);
-  return chip;
+  renderFeaturedMoversStrip(els.featuredMoversStrip, filteredAlerts.length ? filteredAlerts : taxonAlerts, {
+    oddsFormat: state.oddsFormat,
+    selectedAlertId: state.selectedAlertId,
+    onSelectAlert: openFromChart,
+  });
 }
 
 function formatSourceLabel(alert) {
   const dataSource = alert.data_source ?? "ebird";
-  if (dataSource === "ebird+inat") return "✦ eBird + iNat";
+  if (dataSource === "ebird+inat") return "Dual-verified (eBird + iNat)";
   if (dataSource === "inaturalist") {
     const isResearchGrade = (alert.scoring_factors ?? []).some(
       (f) => f.label === "Research-grade ID",
     );
-    return isResearchGrade ? "iNat · RG" : "iNat · Photo";
+    return isResearchGrade ? "iNaturalist · Research grade" : "iNaturalist · Photo";
   }
   return "eBird";
 }
 
+function createPinIconSvg() {
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svgNs, "path");
+  path.setAttribute(
+    "d",
+    "M8 1.5a4.5 4.5 0 0 0-4.5 4.5c0 3.2 4.5 8.5 4.5 8.5s4.5-5.3 4.5-8.5A4.5 4.5 0 0 0 8 1.5Zm0 6a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z",
+  );
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+function formatTrendDelta(alert) {
+  if (alert.trend_direction === "rising" || alert.trend_direction === "fading") {
+    const pct = Math.round(alert.probability_delta * 100);
+    return `${pct > 0 ? "+" : ""}${pct}%`;
+  }
+  return TREND_LABELS[alert.trend_direction] ?? "Steady";
+}
+
+/** Build one ledger row: thumb, species, probability bar, trend sparkline, line button, map pin. */
 function createAlertCard(alert, index = 0) {
   const li = document.createElement("li");
   li.className = "odds-list-item";
@@ -408,161 +428,134 @@ function createAlertCard(alert, index = 0) {
   article.dataset.tier = alert.rarity_tier;
   article.dataset.selected = String(state.selectedAlertId === alert.alert_id);
 
-  const top = document.createElement("div");
-  top.className = "card-top";
+  const taxonGroup = alert.taxon_group ?? "birds";
+  let thumb;
+  if (typeof alert.photo_url === "string" && alert.photo_url.startsWith("https://")) {
+    thumb = document.createElement("img");
+    thumb.className = "card-thumb";
+    thumb.src = alert.photo_url;
+    thumb.alt = "";
+    thumb.width = 44;
+    thumb.height = 44;
+    thumb.decoding = "async";
+    thumb.referrerPolicy = "no-referrer";
+    if (index >= 8) thumb.loading = "lazy";
+    thumb.addEventListener("error", () => {
+      thumb.replaceWith(Object.assign(document.createElement("span"), {
+        className: "card-thumb card-thumb-fallback",
+        textContent: (TAXON_LABELS[taxonGroup] ?? "W").charAt(0),
+      }));
+    });
+  } else {
+    thumb = document.createElement("span");
+    thumb.className = "card-thumb card-thumb-fallback";
+    thumb.setAttribute("aria-hidden", "true");
+    thumb.textContent = (TAXON_LABELS[taxonGroup] ?? "W").charAt(0);
+  }
 
   const speciesBlock = document.createElement("div");
   speciesBlock.className = "species-block";
 
-  const badgeRow = document.createElement("div");
-  badgeRow.className = "badge-row";
-
-  const taxonGroup = alert.taxon_group ?? "birds";
-  const taxonBadge = document.createElement("span");
-  taxonBadge.className = "taxon-badge";
-  taxonBadge.dataset.taxon = taxonGroup;
-  taxonBadge.textContent = TAXON_LABELS[taxonGroup] ?? "Birds";
-  badgeRow.appendChild(taxonBadge);
-
-  const tierBadge = document.createElement("span");
-  tierBadge.className = "tier-badge";
-  tierBadge.dataset.tier = alert.rarity_tier;
-  tierBadge.textContent = TIER_LABELS[alert.rarity_tier] ?? "● NOTABLE";
-  badgeRow.appendChild(tierBadge);
-
-  const dataSource = alert.data_source ?? "ebird";
-  const sourceBadge = document.createElement("span");
-  sourceBadge.className = "source-badge";
-  sourceBadge.dataset.source = dataSource;
-  sourceBadge.textContent = formatSourceLabel(alert);
-  badgeRow.appendChild(sourceBadge);
-
-  if (alert.is_threatened) {
-    const threatenedBadge = document.createElement("span");
-    threatenedBadge.className = "threatened-badge";
-    threatenedBadge.textContent = "🛡 Threatened";
-    badgeRow.appendChild(threatenedBadge);
-  }
-
-  const trendBadge = document.createElement("span");
-  trendBadge.className = "trend-badge tabular";
-  trendBadge.dataset.trend = alert.trend_direction;
-  trendBadge.textContent = formatTrendLabel(alert);
-  badgeRow.appendChild(trendBadge);
-
-  if (alert.is_private_location) {
-    const privBadge = document.createElement("span");
-    privBadge.className = "privacy-badge";
-    privBadge.textContent =
-      dataSource === "inaturalist"
-        ? "Obscured · Sensitive / Private"
-        : "Approximate Location · Private Property";
-    badgeRow.appendChild(privBadge);
-  }
-
-  const titleRow = document.createElement("div");
-  titleRow.className = "species-title-row";
-
-  if (typeof alert.photo_url === "string" && alert.photo_url.startsWith("https://")) {
-    const thumb = document.createElement("img");
-    thumb.className = "card-thumb";
-    thumb.src = alert.photo_url;
-    thumb.alt = "";
-    thumb.width = 48;
-    thumb.height = 48;
-    thumb.decoding = "async";
-    thumb.referrerPolicy = "no-referrer";
-    if (index >= 4) {
-      thumb.loading = "lazy";
-    }
-    thumb.addEventListener("error", () => {
-      thumb.hidden = true;
-    });
-    titleRow.appendChild(thumb);
-  }
-
-  const titleText = document.createElement("div");
-  titleText.className = "species-title-text";
-
+  const nameRow = document.createElement("div");
+  nameRow.className = "species-name-row";
   const title = document.createElement("h3");
   title.className = "species-name";
   title.textContent = alert.common_name;
-
-  const sci = document.createElement("p");
+  const sci = document.createElement("span");
   sci.className = "scientific-name";
-  sci.textContent = alert.scientific_name || "Ontario wildlife sighting";
+  sci.textContent = alert.scientific_name || "";
+  nameRow.append(title, sci);
 
-  titleText.append(title, sci);
-  titleRow.appendChild(titleText);
-  speciesBlock.append(badgeRow, titleRow);
+  const metaLine = document.createElement("p");
+  metaLine.className = "species-meta-line tabular";
+  const dataSource = alert.data_source ?? "ebird";
+  const parts = [
+    { text: TIER_LABELS[alert.rarity_tier] ?? "Notable", className: "tier-text", tier: alert.rarity_tier },
+  ];
+  if (dataSource === "ebird+inat") parts.push({ text: "Dual-verified", className: "source-dual-text" });
+  if (alert.is_threatened) parts.push({ text: "Threatened", className: "threatened-text" });
+  if (alert.is_private_location) {
+    parts.push({
+      text: dataSource === "inaturalist" ? "Obscured" : "Private property",
+      className: "privacy-text",
+    });
+  }
+  parts.push(
+    { text: TAXON_LABELS[taxonGroup] ?? "Birds" },
+    { text: alert.hotspot_name },
+    { text: alert.ontario_region },
+    { text: `Seen ${formatRelativeAge(alert.last_seen_at)}` },
+    { text: `${alert.confirmation_count} checklists` },
+  );
+  parts.forEach((part, idx) => {
+    if (idx > 0) {
+      const sep = document.createElement("span");
+      sep.className = "meta-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "·";
+      metaLine.appendChild(sep);
+    }
+    const span = document.createElement("span");
+    if (part.className) span.className = part.className;
+    if (part.tier) span.dataset.tier = part.tier;
+    span.textContent = part.text;
+    metaLine.appendChild(span);
+  });
+  metaLine.title = `${formatSourceLabel(alert)} · ${alert.hotspot_name} · ${alert.county_name ? `${alert.county_name} · ` : ""}${alert.ontario_region} · last seen ${formatTorontoTimestamp(alert.last_seen_at)}`;
+  speciesBlock.append(nameRow, metaLine);
+
+  const probPct = Math.round(alert.refind_probability * 100);
+  const probCell = document.createElement("div");
+  probCell.className = "prob-cell";
+  const track = document.createElement("div");
+  track.className = "prob-track";
+  track.setAttribute("aria-hidden", "true");
+  const prior = document.createElement("span");
+  prior.className = "prob-prior";
+  const fill = document.createElement("div");
+  fill.className = "prob-fill";
+  fill.style.setProperty("--prob-pct", `${probPct}%`);
+  track.append(fill, prior);
+  const probValue = document.createElement("span");
+  probValue.className = "prob-value tabular";
+  probValue.textContent = `${probPct}%`;
+  probCell.append(track, probValue);
+
+  const trendCell = document.createElement("div");
+  trendCell.className = "trend-cell";
+  const trendText = document.createElement("span");
+  trendText.className = "trend-text tabular";
+  trendText.dataset.trend = alert.trend_direction;
+  trendText.textContent = formatTrendDelta(alert);
+  trendCell.append(buildCardSparklineSvg(alert.probability_history, alert.trend_direction), trendText);
 
   const oddsTile = document.createElement("button");
   oddsTile.type = "button";
   oddsTile.className = "odds-tile";
   oddsTile.setAttribute(
     "aria-label",
-    `Open Desk Briefing for ${alert.common_name}, ${formatProbabilityPct(alert.refind_probability)} (${alert.implied_odds})`,
+    `Open briefing for ${alert.common_name}, ${formatProbabilityPct(alert.refind_probability)} (${alert.implied_odds})`,
   );
-
   const primaryOdds = document.createElement("span");
   primaryOdds.className = "odds-primary tabular";
   const secondaryOdds = document.createElement("span");
   secondaryOdds.className = "odds-secondary tabular";
-
   if (state.oddsFormat === "american") {
     primaryOdds.textContent = alert.implied_odds;
-    secondaryOdds.textContent = `${formatProbabilityPct(alert.refind_probability)} refind`;
+    secondaryOdds.textContent = `${probPct}%`;
   } else {
-    primaryOdds.textContent = formatProbabilityPct(alert.refind_probability);
-    secondaryOdds.textContent = `Line ${alert.implied_odds}`;
+    primaryOdds.textContent = `${probPct}%`;
+    secondaryOdds.textContent = alert.implied_odds;
   }
   oddsTile.append(primaryOdds, secondaryOdds);
   oddsTile.addEventListener("click", () => selectAndOpenAlert(alert));
-  top.append(speciesBlock, oddsTile);
-
-  const meter = document.createElement("div");
-  meter.className = "prob-meter";
-
-  const track = document.createElement("div");
-  track.className = "prob-track";
-  const fill = document.createElement("div");
-  fill.className = "prob-fill";
-  fill.style.setProperty("--prob-pct", `${Math.round(alert.refind_probability * 100)}%`);
-  track.appendChild(fill);
-  meter.append(track, buildCardSparklineSvg(alert.probability_history, alert.trend_direction));
-
-  const loc = document.createElement("p");
-  loc.className = "card-location";
-  const countyPart = alert.county_name ? `${alert.county_name} · ` : "";
-  loc.textContent = `${alert.hotspot_name} — ${countyPart}${alert.ontario_region}`;
-
-  const meta = document.createElement("div");
-  meta.className = "card-meta-row tabular";
-  const seenSpan = document.createElement("span");
-  seenSpan.textContent = `Last seen ${formatRelativeAge(alert.last_seen_at)} (${formatTorontoTimestamp(alert.last_seen_at)})`;
-  const confSpan = document.createElement("span");
-  confSpan.textContent = `${alert.confirmation_count} checklist(s) · ${alert.observer_count} observer(s)`;
-  meta.append(seenSpan, confSpan);
-  if (alert.weather?.summary) {
-    const wxSpan = document.createElement("span");
-    wxSpan.textContent = alert.weather.summary;
-    meta.appendChild(wxSpan);
-  }
-
-  const factorsRow = document.createElement("div");
-  factorsRow.className = "factors-row";
-  for (const factor of alert.scoring_factors ?? []) {
-    factorsRow.appendChild(createFactorChip(factor));
-  }
-
-  const actions = document.createElement("div");
-  actions.className = "card-actions";
 
   const locateBtn = document.createElement("button");
   locateBtn.type = "button";
-  locateBtn.className = "action-btn";
-  locateBtn.textContent = "Locate";
+  locateBtn.className = "map-link-btn";
+  locateBtn.appendChild(createPinIconSvg());
   locateBtn.setAttribute("aria-label", `Locate ${alert.common_name} on map`);
+  locateBtn.title = "Pan to map";
   locateBtn.addEventListener("click", () => {
     state.selectedAlertId = alert.alert_id;
     renderAll();
@@ -570,16 +563,13 @@ function createAlertCard(alert, index = 0) {
     mapController.focusAlert(alert);
   });
 
-  const briefingBtn = document.createElement("button");
-  briefingBtn.type = "button";
-  briefingBtn.className = "action-btn action-btn-primary";
-  briefingBtn.textContent = "Desk Briefing";
-  briefingBtn.setAttribute("aria-label", `Desk Briefing for ${alert.common_name}`);
-  briefingBtn.addEventListener("click", () => selectAndOpenAlert(alert));
+  // Whole-row click is a pointer convenience; the line button stays the keyboard path.
+  article.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    selectAndOpenAlert(alert);
+  });
 
-  actions.append(locateBtn, briefingBtn);
-
-  article.append(top, meter, loc, meta, factorsRow, actions);
+  article.append(thumb, speciesBlock, probCell, trendCell, oddsTile, locateBtn);
   li.appendChild(article);
   return li;
 }
@@ -627,9 +617,6 @@ function openBriefingDialog(alert) {
     generated_at: state.snapshot?.generated_at ?? "",
   };
 
-  els.briefingKicker.textContent = briefing.is_fallback
-    ? "DESK ANALYST BRIEFING · DETERMINISTIC FALLBACK"
-    : "DESK ANALYST BRIEFING · STRUCTURED AI ANALYSIS";
   els.briefingTitle.textContent = alert.common_name;
   const taxonLabel = TAXON_LABELS[alert.taxon_group ?? "birds"] ?? "Wildlife";
   const sourceLabel = formatSourceLabel(alert);
@@ -654,7 +641,7 @@ function openBriefingDialog(alert) {
     if (typeof alert.external_url === "string" && alert.external_url.startsWith("https://")) {
       els.briefingSourceLink.href = alert.external_url;
       els.briefingSourceLink.textContent =
-        alert.data_source === "ebird" ? "View eBird Hotspot ↗" : "View on iNaturalist ↗";
+        alert.data_source === "ebird" ? "View eBird hotspot" : "View on iNaturalist";
       els.briefingSourceLink.hidden = false;
     } else {
       els.briefingSourceLink.hidden = true;
@@ -676,14 +663,10 @@ function openBriefingDialog(alert) {
   };
 
   els.briefingMetrics.replaceChildren(
-    createMetric("Refind Odds", `${formatProbabilityPct(alert.refind_probability)} (${alert.implied_odds})`),
+    createMetric("Refind odds", `${formatProbabilityPct(alert.refind_probability)} (${alert.implied_odds})`),
     createMetric("Confirmations", `${alert.confirmation_count} / ${alert.observer_count} obs`),
     createMetric("Momentum", formatTrendLabel(alert)),
   );
-
-  renderBriefingHistoryChart(els.briefingHistoryChart, alert);
-  renderProbabilityWaterfall(els.briefingWaterfall, alert);
-  renderWeatherTelemetryViz(els.briefingWeatherViz, alert.weather ?? null);
 
   els.briefingHeadline.textContent = briefing.headline;
   els.briefingRationale.textContent = briefing.odds_rationale;
@@ -691,12 +674,18 @@ function openBriefingDialog(alert) {
     alert.weather?.summary ?? "Local weather telemetry unavailable";
   els.briefingWeatherNotes.textContent = briefing.weather_and_habitat_notes;
   els.briefingConsiderations.textContent = briefing.field_considerations;
-  els.briefingMeta.textContent = `Generated ${formatTorontoTimestamp(briefing.generated_at)}`;
+  const provenance = briefing.is_fallback ? "Deterministic model summary" : "Structured analyst briefing";
+  els.briefingMeta.textContent = `${provenance} · Generated ${formatTorontoTimestamp(briefing.generated_at)}`;
 
   els.dialog.removeAttribute("data-closing");
   if (!els.dialog.open) {
     els.dialog.showModal();
   }
+
+  // Charts render after the drawer is laid out so they size to its real width.
+  renderBriefingHistoryChart(els.briefingHistoryChart, alert);
+  renderProbabilityWaterfall(els.briefingWaterfall, alert);
+  renderWeatherTelemetryViz(els.briefingWeatherViz, alert.weather ?? null);
 }
 
 let supportsDisplayTransition;
@@ -838,8 +827,8 @@ els.toggleAnalyticsBtn?.addEventListener("click", () => {
   state.analyticsExpanded = !state.analyticsExpanded;
   els.toggleAnalyticsBtn.setAttribute("aria-expanded", String(state.analyticsExpanded));
   els.toggleAnalyticsBtn.textContent = state.analyticsExpanded
-    ? "Hide Analytics"
-    : "Show Analytics";
+    ? "Hide telemetry"
+    : "Show telemetry";
   if (els.analyticsBody) {
     els.analyticsBody.hidden = !state.analyticsExpanded;
   }
@@ -871,7 +860,7 @@ els.dialog.addEventListener("close", () => {
   els.dialog.returnValue = "";
   if (lastOpenedAlertId) {
     const targetBtn = els.oddsList.querySelector(
-      `[data-alert-id="${CSS.escape(lastOpenedAlertId)}"] .action-btn-primary`,
+      `[data-alert-id="${CSS.escape(lastOpenedAlertId)}"] .odds-tile`,
     );
     if (targetBtn instanceof HTMLElement) {
       targetBtn.focus({ preventScroll: true });
@@ -879,6 +868,20 @@ els.dialog.addEventListener("close", () => {
   }
   lastOpenedAlertId = null;
 });
+
+// Analytics SVGs are drawn at true pixel width, so redraw them when the deck resizes.
+let lastAnalyticsWidth = 0;
+let analyticsResizeFrame = 0;
+if ("ResizeObserver" in window && els.analyticsBody) {
+  new ResizeObserver((entries) => {
+    const width = Math.round(entries[0]?.contentRect.width ?? 0);
+    if (Math.abs(width - lastAnalyticsWidth) < 8) return;
+    lastAnalyticsWidth = width;
+    if (!state.snapshot || width === 0) return;
+    cancelAnimationFrame(analyticsResizeFrame);
+    analyticsResizeFrame = requestAnimationFrame(() => renderAnalyticsDeck(getFilteredAlerts()));
+  }).observe(els.analyticsBody);
+}
 
 installDialogHandlers();
 loadBoard();
