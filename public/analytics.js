@@ -67,7 +67,9 @@ function ensureGtagStub() {
 }
 
 function injectGtagScript(measurementId) {
-  const existing = document.querySelector('script[data-ga-loader="true"]');
+  const existing = document.querySelector(
+    'script[data-ga-loader="true"], script[src*="googletagmanager.com/"]',
+  );
   if (existing) return;
   const script = document.createElement("script");
   script.async = true;
