@@ -129,6 +129,15 @@ class Default(WorkerEntrypoint):
                 head_only=is_head,
             )
 
+        if path == "/api/config":
+            raw_id = getattr(self.env, "GA_MEASUREMENT_ID", "")
+            ga_id = str(raw_id).strip() if isinstance(raw_id, str) else ""
+            return _json_response(
+                {"ga_measurement_id": ga_id},
+                headers={"cache-control": "public, max-age=300"},
+                head_only=is_head,
+            )
+
         if path == "/api/board":
             board_kv = getattr(self.env, "BOARD_KV", None)
             cached: str | None = None

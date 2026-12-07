@@ -150,3 +150,26 @@ def test_frontend_copy_hygiene_and_prior_consistency() -> None:
     prior_match = re.search(r"const BASE_PRIOR_PROB = ([0-9.]+);", charts_js)
     assert prior_match is not None
     assert float(prior_match.group(1)) == BASE_REFIND_PRIOR
+
+
+def test_analytics_js_privacy_guards_and_app_instrumentation() -> None:
+    analytics_js = (PUBLIC_DIR / "analytics.js").read_text(encoding="utf-8")
+    assert "/api/config" in analytics_js
+    assert "doNotTrack" in analytics_js
+    assert "globalPrivacyControl" in analytics_js
+    assert "anonymize_ip: true" in analytics_js
+    assert "allow_google_signals: false" in analytics_js
+    assert "https://www.googletagmanager.com/gtag/js" in analytics_js
+
+    app_js = (PUBLIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'from "/analytics.js"' in app_js
+    assert "initAnalytics()" in app_js
+    for event_name in (
+        "board_loaded",
+        "select_taxon",
+        "filter_region",
+        "search_alerts",
+        "open_briefing",
+        "outbound_observation_click",
+    ):
+        assert event_name in app_js

@@ -11,6 +11,7 @@ import {
   renderWeatherTelemetryViz,
 } from "/charts.js";
 import { createOntarioMapController } from "/map.js";
+import { createDebouncedTracker, initAnalytics, trackEvent } from "/analytics.js";
 
 const ONTARIO_TIMEZONE = "America/Toronto";
 
@@ -216,7 +217,7 @@ function getFilteredAlerts() {
   });
 }
 
-function selectAndOpenAlert(alert, { scrollIntoView = false } = {}) {
+function selectAndOpenAlert(alert, { scrollIntoView = false, triggerSource = "board" } = {}) {
   if (!alert) return;
   state.selectedAlertId = alert.alert_id;
   renderAll();
@@ -225,6 +226,17 @@ function selectAndOpenAlert(alert, { scrollIntoView = false } = {}) {
     const card = els.oddsList.querySelector(`[data-alert-id="${CSS.escape(alert.alert_id)}"]`);
     card?.scrollIntoView({ block: "nearest" });
   }
+  trackEvent("open_briefing", {
+    alert_id: alert.alert_id,
+    species_name: alert.common_name,
+    taxon_group: alert.taxon_group ?? "birds",
+    data_source: alert.data_source ?? "ebird",
+    ontario_region: alert.ontario_region,
+    rarity_tier: alert.rarity_tier,
+    refind_probability_pct: Math.round((alert.refind_probability ?? 0) * 100),
+    has_photo: Boolean(alert.photo_url),
+    trigger_source: triggerSource,
+  });
   openBriefingDialog(alert);
 }
 
@@ -269,6 +281,10 @@ function renderHeaderAndPills() {
       btn.addEventListener("click", () => {
         state.selectedTaxon = opt.key;
         renderAll();
+        trackEvent("select_taxon", {
+          taxon_group: opt.key,
+          result_count: getFilteredAlerts().length,
+        });
       });
       return btn;
     });
@@ -303,6 +319,10 @@ function renderHeaderAndPills() {
       state.selectedRegion = regionKey;
       renderAll();
       mapController.focusRegion(regionKey);
+      trackEvent("filter_region", {
+        ontario_region: regionKey,
+        result_count: getFilteredAlerts().length,
+      });
     });
     return btn;
   };
@@ -548,7 +568,9 @@ function createAlertCard(alert, index = 0) {
     secondaryOdds.textContent = alert.implied_odds;
   }
   oddsTile.append(primaryOdds, secondaryOdds);
-  oddsTile.addEventListener("click", () => selectAndOpenAlert(alert));
+  oddsTile.addEventListener("click", () =>
+    selectAndOpenAlert(alert, { triggerSource: "odds_tile" }),
+  );
 
   const locateBtn = document.createElement("button");
   locateBtn.type = "button";
@@ -561,12 +583,17 @@ function createAlertCard(alert, index = 0) {
     renderAll();
     setMobileView("map");
     mapController.focusAlert(alert);
+    trackEvent("locate_on_map", {
+      species_name: alert.common_name,
+      taxon_group: alert.taxon_group ?? "birds",
+      ontario_region: alert.ontario_region,
+    });
   });
 
   // Whole-row click is a pointer convenience; the line button stays the keyboard path.
   article.addEventListener("click", (event) => {
     if (event.target instanceof Element && event.target.closest("button")) return;
-    selectAndOpenAlert(alert);
+    selectAndOpenAlert(alert, { triggerSource: "board_row" });
   });
 
   article.append(thumb, speciesBlock, probCell, trendCell, oddsTile, locateBtn);
@@ -603,9 +630,11 @@ function renderBoard(preFiltered = null) {
 }
 
 let lastOpenedAlertId = null;
+let lastOpenedAlert = null;
 
 function openBriefingDialog(alert) {
   lastOpenedAlertId = alert.alert_id;
+  lastOpenedAlert = alert;
   const briefing = alert.briefing ?? {
     headline: `${alert.common_name} at ${alert.hotspot_name}.`,
     odds_rationale: "Deterministic refind probability computed from recent checklists.",
@@ -777,18 +806,49 @@ const mapController = createOntarioMapController({
   onSelectAlert: (alertId) => {
     const match = (state.snapshot?.alerts ?? []).find((item) => item.alert_id === alertId);
     if (!match) return;
-    selectAndOpenAlert(match, { scrollIntoView: true });
+    selectAndOpenAlert(match, { scrollIntoView: true, triggerSource: "map_pin" });
   },
 });
 
-els.viewBtnBoard?.addEventListener("click", () => setMobileView("board"));
-els.viewBtnMap?.addEventListener("click", () => setMobileView("map"));
+els.viewBtnBoard?.addEventListener("click", () => {
+  setMobileView("board");
+  trackEvent("switch_mobile_view", { mobile_view: "board" });
+});
+els.viewBtnMap?.addEventListener("click", () => {
+  setMobileView("map");
+  trackEvent("switch_mobile_view", { mobile_view: "map" });
+});
 
 function renderAll() {
   const filtered = getFilteredAlerts();
   renderHeaderAndPills();
   renderAnalyticsDeck(filtered);
   renderBoard(filtered);
+}
+
+let boardLoadedTracked = false;
+
+function trackBoardLoaded(snapshot) {
+  if (boardLoadedTracked || !snapshot) return;
+  boardLoadedTracked = true;
+  const alerts = snapshot.alerts ?? [];
+  let ebirdCount = 0;
+  let inatCount = 0;
+  for (const alert of alerts) {
+    if (alert.data_source === "inaturalist") inatCount += 1;
+    else ebirdCount += 1;
+  }
+  const genMs = Date.parse(snapshot.generated_at ?? "");
+  const ageMinutes = Number.isFinite(genMs)
+    ? Math.max(0, Math.round((Date.now() - genMs) / 60_000))
+    : undefined;
+  trackEvent("board_loaded", {
+    active_alerts: alerts.length,
+    ebird_count: ebirdCount,
+    inat_count: inatCount,
+    snapshot_age_minutes: ageMinutes,
+    view_mode: window.innerWidth <= 920 ? "mobile" : "desktop",
+  });
 }
 
 async function loadBoard() {
@@ -801,6 +861,7 @@ async function loadBoard() {
     }
     state.snapshot = await response.json();
     renderAll();
+    trackBoardLoaded(state.snapshot);
   } catch (err) {
     els.freshnessPill.dataset.status = "quiet";
     els.freshnessText.textContent = "Snapshot unavailable";
@@ -814,6 +875,7 @@ els.pctBtn.addEventListener("click", () => {
   els.pctBtn.setAttribute("aria-pressed", "true");
   els.americanBtn.setAttribute("aria-pressed", "false");
   renderAll();
+  trackEvent("toggle_odds_format", { odds_format: "pct" });
 });
 
 els.americanBtn.addEventListener("click", () => {
@@ -821,6 +883,7 @@ els.americanBtn.addEventListener("click", () => {
   els.pctBtn.setAttribute("aria-pressed", "false");
   els.americanBtn.setAttribute("aria-pressed", "true");
   renderAll();
+  trackEvent("toggle_odds_format", { odds_format: "american" });
 });
 
 els.toggleAnalyticsBtn?.addEventListener("click", () => {
@@ -832,9 +895,13 @@ els.toggleAnalyticsBtn?.addEventListener("click", () => {
   if (els.analyticsBody) {
     els.analyticsBody.hidden = !state.analyticsExpanded;
   }
+  trackEvent("toggle_analytics_deck", { expanded: state.analyticsExpanded });
 });
 
 els.resetFiltersBtn?.addEventListener("click", () => {
+  const previousTaxon = state.selectedTaxon;
+  const previousRegion = state.selectedRegion;
+  const hadSearch = Boolean(state.searchQuery.trim());
   state.selectedTaxon = "ALL";
   state.selectedRegion = "ALL";
   state.selectedTier = "ALL";
@@ -843,16 +910,48 @@ els.resetFiltersBtn?.addEventListener("click", () => {
   if (els.searchInput) els.searchInput.value = "";
   renderAll();
   mapController.focusRegion("ALL");
+  trackEvent("reset_filters", {
+    previous_taxon: previousTaxon,
+    previous_region: previousRegion,
+    had_search: hadSearch,
+  });
 });
+
+const trackSearch = createDebouncedTracker("search_alerts", 600);
 
 els.searchInput.addEventListener("input", (event) => {
   state.searchQuery = event.target.value;
   renderAll();
+  const trimmed = state.searchQuery.trim();
+  if (trimmed.length >= 2) {
+    trackSearch(() => ({
+      search_term: trimmed.toLowerCase(),
+      result_count: getFilteredAlerts().length,
+    }));
+  }
 });
 
 els.sortSelect.addEventListener("change", (event) => {
   state.sortBy = event.target.value;
   renderBoard();
+  trackEvent("sort_alerts", { sort_by: state.sortBy });
+});
+
+els.briefingSourceLink?.addEventListener("click", () => {
+  if (!lastOpenedAlert) return;
+  let linkDomain = "";
+  try {
+    linkDomain = new URL(els.briefingSourceLink.href).hostname;
+  } catch {
+    linkDomain = "";
+  }
+  trackEvent("outbound_observation_click", {
+    data_source: lastOpenedAlert.data_source ?? "ebird",
+    species_name: lastOpenedAlert.common_name,
+    taxon_group: lastOpenedAlert.taxon_group ?? "birds",
+    ontario_region: lastOpenedAlert.ontario_region,
+    link_domain: linkDomain,
+  });
 });
 
 els.dialog.addEventListener("close", () => {
@@ -883,5 +982,6 @@ if ("ResizeObserver" in window && els.analyticsBody) {
   }).observe(els.analyticsBody);
 }
 
+initAnalytics();
 installDialogHandlers();
 loadBoard();

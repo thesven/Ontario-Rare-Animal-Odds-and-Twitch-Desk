@@ -284,3 +284,24 @@ async def test_scheduled_handler_logs_cron_error_on_upstream_failure(
     assert logged["event"] == "cron_error"
     assert "eBird upstream 503" in logged["error"]
     assert kv.puts == []
+
+
+async def test_config_endpoint_returns_ga_measurement_id() -> None:
+    empty_worker = _make_worker(SimpleNamespace())
+    empty_resp = await empty_worker.fetch(SimpleNamespace(url="https://example.test/api/config"))
+    assert empty_resp.status == 200
+    assert json.loads(empty_resp.body) == {"ga_measurement_id": ""}
+    assert "max-age=300" in empty_resp.headers["cache-control"]
+
+    configured_worker = _make_worker(SimpleNamespace(GA_MEASUREMENT_ID=" G-TEST12345 "))
+    configured_resp = await configured_worker.fetch(
+        SimpleNamespace(url="https://example.test/api/config")
+    )
+    assert configured_resp.status == 200
+    assert json.loads(configured_resp.body) == {"ga_measurement_id": "G-TEST12345"}
+
+    head_resp = await configured_worker.fetch(
+        SimpleNamespace(url="https://example.test/api/config", method="HEAD")
+    )
+    assert head_resp.status == 200
+    assert head_resp.body == ""
