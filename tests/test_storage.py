@@ -325,3 +325,84 @@ async def test_load_skips_old_inactive_rows_and_persist_prunes_them() -> None:
     assert db.conn.execute(
         "SELECT COUNT(*) FROM ai_briefings WHERE alert_id = 'gone:L1'"
     ).fetchone() == (0,)
+
+
+def _insert_alert(db: SqliteD1Database, alert_id: str, *, last_seen: str, is_active: int) -> None:
+    db.conn.execute(
+        """
+        INSERT INTO sightings_alerts (
+            alert_id, species_code, common_name, scientific_name, hotspot_id,
+            hotspot_name, ontario_region, lat, lng, last_seen_at, confirmation_count,
+            refind_probability, trend_direction, last_checked_at, updated_at, is_active
+        ) VALUES (
+            ?, 'sp', 'Bird', 'Avis', 'L1', 'Park',
+            'Greater Toronto Area / York Region', 43.6, -79.3, ?, 1, 0.5, 'steady',
+            ?, ?, ?
+        )
+        """,
+        (alert_id, last_seen, last_seen, last_seen, is_active),
+    )
+
+
+async def test_load_returns_newest_history_points_oldest_first_for_loaded_alerts_only() -> None:
+    db = SqliteD1Database()
+    with db.conn:
+        _insert_alert(db, "live:L1", last_seen="2026-12-03T13:00:00+00:00", is_active=1)
+        _insert_alert(db, "stale:L2", last_seen="2026-11-20T13:00:00+00:00", is_active=0)
+        # Inserted newest-first so the result order cannot come from insertion order.
+        for hour in range(5, -1, -1):
+            db.conn.execute(
+                """
+                INSERT INTO probability_snapshots (
+                    alert_id, recorded_at, refind_probability, confirmation_count
+                ) VALUES ('live:L1', ?, ?, 1)
+                """,
+                (f"2026-12-03T0{hour}:00:00+00:00", hour / 10),
+            )
+        db.conn.execute(
+            """
+            INSERT INTO probability_snapshots (
+                alert_id, recorded_at, refind_probability, confirmation_count
+            ) VALUES ('stale:L2', '2026-11-20T13:00:00+00:00', 0.2, 1)
+            """
+        )
+
+    previous = await load_previous_alert_states(
+        db, now_iso="2026-12-03T15:00:00+00:00", history_limit=3
+    )
+
+    assert set(previous.states) == {"live:L1"}
+    history = previous.states["live:L1"].probability_history
+    assert [point.recorded_at for point in history] == [
+        "2026-12-03T03:00:00+00:00",
+        "2026-12-03T04:00:00+00:00",
+        "2026-12-03T05:00:00+00:00",
+    ]
+    assert [point.refind_probability for point in history] == [0.3, 0.4, 0.5]
+
+
+def _query_plan(db: SqliteD1Database, sql: str, params: tuple[Any, ...]) -> list[str]:
+    return [row[3] for row in db.conn.execute(f"EXPLAIN QUERY PLAN {sql}", params)]
+
+
+def test_history_load_walks_the_alert_time_index_instead_of_scanning_snapshots() -> None:
+    from twitch_desk.storage import _LOAD_RECENT_SNAPSHOTS_SQL
+
+    plan = _query_plan(db=SqliteD1Database(), sql=_LOAD_RECENT_SNAPSHOTS_SQL, params=(12, ""))
+
+    assert any("idx_probability_snapshots_alert_time" in step for step in plan)
+    assert not any(step.startswith("SCAN p") or step.startswith("SCAN q") for step in plan)
+    assert not any("TEMP B-TREE" in step for step in plan)
+
+
+def test_snapshot_retention_prune_uses_the_recorded_at_index() -> None:
+    from twitch_desk.storage import _PRUNE_OLD_SNAPSHOTS_SQL
+
+    plan = _query_plan(
+        db=SqliteD1Database(),
+        sql=_PRUNE_OLD_SNAPSHOTS_SQL,
+        params=("2026-11-20T00:00:00+00:00",),
+    )
+
+    assert any("idx_probability_snapshots_recorded_at" in step for step in plan)
+    assert not any(step.startswith("SCAN") for step in plan)
