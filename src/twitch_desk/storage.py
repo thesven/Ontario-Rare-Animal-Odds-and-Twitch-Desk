@@ -75,21 +75,25 @@ LEFT JOIN ai_briefings AS b
 WHERE s.is_active = 1 OR s.last_seen_at >= ?
 """.strip()
 
+# Reads at most ``?`` recent points per alert, and only for the alerts the previous-state
+# load returns (same WHERE as the alerts query). Each alert's points come from a LIMIT
+# walk of idx_probability_snapshots_alert_time, so D1 rows read scale with the number of
+# loaded alerts instead of the whole probability_snapshots table. There is no outer
+# ORDER BY (it would add a temp B-tree read per row); points are sorted in Python. The
+# inner ORDER BY matches the index exactly so SQLite stops after the limit; a pipeline
+# run writes at most one snapshot per alert, so recorded_at needs no id tie-break.
 _LOAD_RECENT_SNAPSHOTS_SQL = """
-SELECT alert_id, recorded_at, refind_probability
-FROM (
-    SELECT
-        alert_id,
-        recorded_at,
-        refind_probability,
-        ROW_NUMBER() OVER (
-            PARTITION BY alert_id
-            ORDER BY recorded_at DESC, id DESC
-        ) AS rn
-    FROM probability_snapshots
-)
-WHERE rn <= ?
-ORDER BY alert_id ASC, recorded_at ASC
+SELECT p.alert_id, p.recorded_at, p.refind_probability
+FROM sightings_alerts AS s
+JOIN probability_snapshots AS p
+    ON p.id IN (
+        SELECT q.id
+        FROM probability_snapshots AS q
+        WHERE q.alert_id = s.alert_id
+        ORDER BY q.recorded_at DESC
+        LIMIT ?
+    )
+WHERE s.is_active = 1 OR s.last_seen_at >= ?
 """.strip()
 
 _UPSERT_ALERT_SQL = """
@@ -375,7 +379,9 @@ async def load_previous_alert_states(
         recent_cutoff = (now_dt - timedelta(hours=ALERT_STALE_HOURS)).isoformat(timespec="seconds")
 
     alerts_res = await db.prepare(_LOAD_ALERTS_AND_BRIEFINGS_SQL).bind(recent_cutoff).all()
-    snapshots_res = await db.prepare(_LOAD_RECENT_SNAPSHOTS_SQL).bind(history_limit).all()
+    snapshots_res = (
+        await db.prepare(_LOAD_RECENT_SNAPSHOTS_SQL).bind(history_limit, recent_cutoff).all()
+    )
 
     history_by_alert: dict[str, list[ProbabilityPoint]] = {}
     for row in _extract_rows(snapshots_res):
@@ -390,6 +396,9 @@ async def load_previous_alert_states(
                 refind_probability=float(raw_prob),
             )
         )
+
+    for points in history_by_alert.values():
+        points.sort(key=lambda point: point.recorded_at)
 
     states: dict[str, PreviousAlertState] = {}
     previously_active: set[str] = set()
