@@ -58,7 +58,7 @@ For wildlife photographers and birders, seeing a dot on a map is only half the s
 
 - **Multi-Source Wildlife Ingestion:** Combines **eBird API 2.0** (`CA-ON` notable birds) with **iNaturalist v1** (`Aves`, `Mammalia`, `Amphibia`, `Insecta` with photos) and **Open-Meteo** weather every 30 minutes, cross-merging duplicate reports into dual-verified lines.
 - **Deterministic Refind Odds:** Pure-Python scoring engine (`src/twitch_desk/scoring.py`) models recency decay, confirmation count, observer count, multi-day persistence, and weather impact—testable natively in CPython with `pytest`.
-- **Event-Gated AI Field Briefings:** Calls OpenAI (`gpt-4.1-mini` structured JSON outputs) *only* during background cron runs when a new alert appears or `refind_probability` shifts past threshold, with automatic deterministic fallback copy if unavailable.
+- **Event-Gated AI Field Briefings:** Calls OpenAI (`gpt-6-luna` structured JSON outputs) *only* during background cron runs when a new alert appears or `refind_probability` shifts past threshold, with automatic deterministic fallback copy if unavailable.
 - **Zero-Origin-Hit Visitor Reads:** Every cron run publishes a pre-computed JSON snapshot to **Workers KV** (`BOARD_KV`). Visitor requests to `/api/board` hit KV with `ETag` (`304`) and `stale-while-revalidate` caching—never touching D1, upstream APIs, or OpenAI.
 - **Privacy-First Telemetry:** Optional GA4 instrumentation (`public/analytics.js`) respects `Do Not Track`, `Global Privacy Control`, and `localhost` exclusion ([docs/ANALYTICS.md](docs/ANALYTICS.md)).
 

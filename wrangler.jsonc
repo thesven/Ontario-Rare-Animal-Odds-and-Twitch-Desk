@@ -27,7 +27,7 @@
   "vars": {
     "REGION_CODE": "CA-ON",
     "PROBABILITY_SHIFT_THRESHOLD": "0.15",
-    "OPENAI_MODEL": "gpt-4.1-mini",
+    "OPENAI_MODEL": "gpt-6-luna",
     "GA_MEASUREMENT_ID": "G-ESQWE7S2B6"
   },
   "observability": {

@@ -66,7 +66,10 @@ def _make_alert(
 def test_build_openai_responses_payload_strict_schema() -> None:
     alert = _make_alert()
     payload = build_openai_responses_payload(alert)
-    assert payload["model"] == "gpt-4.1-mini"
+    assert payload["model"] == "gpt-6-luna"
+    assert payload["reasoning"] == {"effort": "none"}
+    assert payload["max_output_tokens"] == 900
+    assert not {"temperature", "top_p"} & payload.keys()
     assert payload["text"]["format"] == FIELD_BRIEFING_JSON_SCHEMA
     assert payload["text"]["format"]["strict"] is True
     assert payload["text"]["format"]["schema"]["additionalProperties"] is False
@@ -89,13 +92,46 @@ def test_extract_and_validate_briefing_supports_output_text_and_nested_blocks() 
         generated_at="2026-12-03T14:30:00+00:00",
     )
     assert from_direct.is_fallback is False
-    assert from_direct.model_name == "gpt-4.1-mini"
+    assert from_direct.model_name == "gpt-6-luna"
 
     from_nested = extract_and_validate_briefing(
         {"output": [{"type": "message", "content": [{"type": "output_text", "text": valid_json}]}]},
         generated_at="2026-12-03T14:30:00+00:00",
     )
     assert from_nested.headline == from_direct.headline
+
+
+def test_extract_and_validate_briefing_ignores_commentary_messages() -> None:
+    valid_json = json.dumps(
+        {
+            "headline": "Snowy Owl holding steady on the outer spit.",
+            "odds_rationale": "Three checklists confirm active roosting.",
+            "weather_and_habitat_notes": "NW gusts 38 km/h favor leeward rocks.",
+            "field_considerations": "Keep 50m distance on main gravel trail.",
+        }
+    )
+    commentary = {
+        "type": "message",
+        "phase": "commentary",
+        "content": [{"type": "output_text", "text": "We need output JSON schema."}],
+    }
+    final_answer = {
+        "type": "message",
+        "phase": "final_answer",
+        "content": [{"type": "output_text", "text": valid_json}],
+    }
+
+    briefing = extract_and_validate_briefing(
+        {"output": [commentary, final_answer]},
+        generated_at="2026-12-03T14:30:00+00:00",
+    )
+    assert briefing.headline == "Snowy Owl holding steady on the outer spit."
+    assert briefing.is_fallback is False
+
+    with pytest.raises(BriefingValidationError):
+        extract_and_validate_briefing(
+            {"output": [commentary]}, generated_at="2026-12-03T14:30:00+00:00"
+        )
 
 
 @pytest.mark.parametrize(
