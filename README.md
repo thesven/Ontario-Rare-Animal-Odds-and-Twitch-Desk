@@ -148,12 +148,12 @@ Once the Worker exists, Cloudflare can deploy every push to `main`. In the Cloud
 | Setting | Value |
 |---|---|
 | Git branch | `main` |
-| Build command | `python3 scripts/set_cloudflare_ids.py` |
+| Build command | `bash scripts/build.sh` |
 | Deploy command | `uv run pywrangler deploy` |
 | Build variable `BOARD_KV_ID` | ID of the `BOARD_KV` namespace |
 | Build variable `TWITCH_DESK_D1_ID` | ID of the `ontario-twitch-desk-db` database |
 
-The build command fills in the placeholder IDs and stops the build if either is missing. Secrets stay on the Worker and are not needed in the build. Migrations are not applied by a build: run `npx --yes wrangler d1 migrations apply DB --remote -y` before merging a change that adds one.
+The build command runs the test suite, then fills in the placeholder IDs. A failing test or a missing ID stops the build, so nothing is deployed and the live version stays as it was. Secrets stay on the Worker and are not needed in the build. Migrations are not applied by a build: run `npx --yes wrangler d1 migrations apply DB --remote -y` before merging a change that adds one.
 
 </details>
 
