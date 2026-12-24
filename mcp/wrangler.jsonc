@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // A separate Worker from the desk. The IDs are placeholders because this repo is public;
+  // scripts/set-ids.ts fills them in during a Cloudflare build.
+  "name": "ontario-bird-desk-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-24",
+  "workers_dev": true,
+  "preview_urls": false,
+  "kv_namespaces": [
+    {
+      "binding": "BOARD_KV",
+      "id": "00000000000000000000000000000000"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "KEYS_DB",
+      "database_name": "ontario-bird-desk-mcp-keys",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "KEY_RATE_LIMIT",
+      "namespace_id": "4101",
+      "simple": { "limit": 30, "period": 60 }
+    }
+  ],
+  "vars": {
+    "DAILY_REQUESTS_PER_KEY": "500",
+    "DAILY_REQUESTS_ALL_KEYS": "10000",
+    "DESK_URL": "https://wildlife-twitch.mikesvendsen.net/"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      // The Worker writes its own log line per request, which never holds a key or an address.
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}

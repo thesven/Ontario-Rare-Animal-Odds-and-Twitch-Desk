@@ -73,7 +73,8 @@ For wildlife photographers and birders, seeing a dot on a map is only half the s
 | **Edge Runtime & Cron** | Cloudflare Python Workers (`src/entry.py`) | Serves `/api/*`, static assets, and `*/30 * * * *` scheduled ingestion |
 | **Domain Engine** | Pure Python (`src/twitch_desk/`) | Ingestion, cross-source merge, deterministic scoring, and schema validation |
 | **State & History** | Cloudflare D1 (`migrations/`) | Normalized alerts, probability snapshots, and cached AI briefings |
-| **Edge Snapshot** | Workers KV (`BOARD_KV`) | Pre-computed board payload served to all visitors, plus a trimmed shareable copy (`src/twitch_desk/shareable.py`) that no route serves yet |
+| **Edge Snapshot** | Workers KV (`BOARD_KV`) | Pre-computed board payload served to all visitors, plus a trimmed shareable copy (`src/twitch_desk/shareable.py`) that the MCP server reads |
+| **MCP Server** | TypeScript Worker (`mcp/`) | Read-only tools for AI agents, with keys and limits. Deployed separately ([mcp/README.md](mcp/README.md)) |
 | **Frontend** | Vanilla ES Modules (`public/`) | Self-hosted fonts, MapLibre GL map, custom SVG charts, native `<dialog>` |
 
 ## Refind Scoring Model
