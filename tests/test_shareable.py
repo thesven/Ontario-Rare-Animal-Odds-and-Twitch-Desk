@@ -77,6 +77,9 @@ APPROVED_FIELDS = frozenset(
 
 
 def _field_paths(value: Any, prefix: str = "") -> set[str]:
+    # An empty list or object still counts as a field, so it cannot slip past the check.
+    if isinstance(value, dict | list) and not value:
+        return {prefix}
     if isinstance(value, dict):
         return {
             path
@@ -150,6 +153,15 @@ def _sighting(alert: BoardAlert) -> dict[str, Any]:
 
 def test_only_approved_fields_are_published() -> None:
     assert _field_paths(build_shareable_board(_snapshot(_alert()))) == APPROVED_FIELDS
+
+
+@pytest.mark.parametrize("value", [[], {}, None, 44.1, ["x"], {"lat": 44.1}])
+def test_field_check_notices_any_extra_field(value: Any) -> None:
+    board = build_shareable_board(_snapshot(_alert()))
+    board["sightings"][0]["unexpected"] = value
+    extra = _field_paths(board) - APPROVED_FIELDS
+    assert extra
+    assert all(path.startswith("sightings[].unexpected") for path in extra)
 
 
 def test_raw_record_values_never_appear() -> None:
