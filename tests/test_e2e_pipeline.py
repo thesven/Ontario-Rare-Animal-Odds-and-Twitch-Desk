@@ -38,7 +38,12 @@ if "workers" not in sys.modules:
     sys.modules["workers"] = _stub_workers
 
 from entry import Default
-from twitch_desk.config import BOARD_SCHEMA_VERSION, BOARD_SNAPSHOT_KV_KEY, ONTARIO_REGIONS
+from twitch_desk.config import (
+    BOARD_SCHEMA_VERSION,
+    BOARD_SNAPSHOT_KV_KEY,
+    ONTARIO_REGIONS,
+    SHAREABLE_BOARD_KV_KEY,
+)
 from twitch_desk.pipeline import run_ingestion_pipeline
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
@@ -243,7 +248,7 @@ async def test_25_alert_e2e_enforces_cloudflare_free_tier_budgets() -> None:
     assert ebird_calls + inat_calls + meteo_calls + openai_calls <= 12
     assert db.total_round_trips == 3
     assert db.total_round_trips <= 4
-    assert kv.puts == [BOARD_SNAPSHOT_KV_KEY]
+    assert kv.puts == [BOARD_SNAPSHOT_KV_KEY, SHAREABLE_BOARD_KV_KEY]
     assert run1.active_alerts == 26
 
     # Serve via WorkerEntrypoint.fetch() and verify 0 D1 reads and 304 ETag caching

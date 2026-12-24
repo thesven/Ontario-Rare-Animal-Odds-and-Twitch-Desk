@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from twitch_desk.config import (
     OPENAI_RESPONSES_URL,
     OPENAI_TIMEOUT_SECONDS,
     REGION_CODE,
+    SHAREABLE_BOARD_KV_KEY,
     SNAPSHOT_RETENTION_DAYS,
     WEATHER_MAX_GRID_CELLS,
 )
@@ -48,8 +50,11 @@ from twitch_desk.merge import (
 )
 from twitch_desk.models import BoardAlert, BoardSnapshot, NormalizedObservation, WeatherContext
 from twitch_desk.scoring import score_observations_batch
+from twitch_desk.shareable import shareable_board_json
 from twitch_desk.storage import load_previous_alert_states, persist_pipeline_state
 from twitch_desk.weather import fetch_weather_for_observations
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +107,15 @@ def _build_snapshot_message(active_count: int) -> str:
         return "No active wildlife or notable bird alerts in Ontario over the past 72h."
     noun = "alert" if active_count == 1 else "alerts"
     return f"{active_count} active wildlife & rare bird {noun} across Ontario."
+
+
+async def _publish_shareable_board(board_kv: Any, snapshot: BoardSnapshot) -> None:
+    # The website never reads this copy, so a failure here must not fail the run that has
+    # already updated the live board.
+    try:
+        await board_kv.put(SHAREABLE_BOARD_KV_KEY, shareable_board_json(snapshot))
+    except Exception as exc:
+        logger.warning("Shareable board copy not published reason=%s", exc)
 
 
 async def run_ingestion_pipeline(
@@ -243,6 +257,7 @@ async def run_ingestion_pipeline(
 
     if board_kv is not None:
         await board_kv.put(BOARD_SNAPSHOT_KV_KEY, snapshot.to_json())
+        await _publish_shareable_board(board_kv, snapshot)
 
     # Grading is bookkeeping about past odds, so it runs last and never fails a published board.
     grades_error: str | None = None

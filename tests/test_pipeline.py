@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from twitch_desk.config import BOARD_SNAPSHOT_KV_KEY, ONTARIO_REGIONS
+from twitch_desk.config import BOARD_SNAPSHOT_KV_KEY, ONTARIO_REGIONS, SHAREABLE_BOARD_KV_KEY
 from twitch_desk.pipeline import build_seed_board_snapshot, run_ingestion_pipeline
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "ebird_ca_on_sample.json"
@@ -124,8 +124,7 @@ async def test_run_ingestion_pipeline_gates_openai_on_repeat_run() -> None:
     assert run1.openai_calls == 5
     assert run1.fallback_briefings == 4
     assert len(fetch_urls) == 7
-    assert len(kv.puts) == 1
-    assert kv.puts[0][0] == BOARD_SNAPSHOT_KV_KEY
+    assert [key for key, _ in kv.puts] == [BOARD_SNAPSHOT_KV_KEY, SHAREABLE_BOARD_KV_KEY]
 
     published = json.loads(kv.store[BOARD_SNAPSHOT_KV_KEY])
     assert published["status"] == "live"
