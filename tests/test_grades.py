@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from test_storage import SqliteD1Database, _make_alert, _query_plan
-from twitch_desk.config import GRADE_OPEN_DAYS, SCORING_VERSION
+from twitch_desk.config import BOARD_SNAPSHOT_KV_KEY, GRADE_OPEN_DAYS, SCORING_VERSION
 from twitch_desk.ebird import normalize_ebird_observations
 from twitch_desk.grades import (
     _RECORD_FIRST_REPORTS_SQL,
@@ -252,12 +252,12 @@ def test_every_report_time_survives_normalizing_and_merging() -> None:
 async def _run_pipeline(
     db: SqliteD1Database, ebird_rows: list[dict[str, Any]], *, now: datetime
 ) -> tuple[PipelineRunResult, list[str]]:
-    """Run the whole pipeline on ``ebird_rows`` with no weather, iNaturalist, or OpenAI."""
+    """Run the pipeline on eBird rows alone and return its result and the KV keys written."""
     published: list[str] = []
 
     class _KV:
-        async def put(self, _key: str, value: str) -> None:
-            published.append(value)
+        async def put(self, key: str, _value: str) -> None:
+            published.append(key)
 
     async def fetch_json(url: str, _headers: dict[str, str]) -> Any:
         return ebird_rows if "api.ebird.org" in url else {}
@@ -298,6 +298,6 @@ async def test_a_grading_failure_still_publishes_the_board() -> None:
     db = SqliteD1Database()
     db.conn.execute("DROP TABLE odds_grades")  # as if the migration had not been applied
     result, published = await _run_pipeline(db, [], now=SIX_AM)
-    assert len(published) == 1
+    assert BOARD_SNAPSHOT_KV_KEY in published
     assert result.grades_error is not None
     assert "odds_grades" in result.grades_error
