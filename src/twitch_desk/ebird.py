@@ -312,6 +312,7 @@ def _aggregate_group(records: Sequence[_ParsedRecord]) -> NormalizedObservation:
         taxon_group="birds",
         data_source="ebird",
         external_url=external_url,
+        report_times=tuple(sorted({rec.obs_dt_utc for rec in ordered})),
     )
 
 
