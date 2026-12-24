@@ -38,7 +38,12 @@ if "workers" not in sys.modules:
 
 import entry
 from entry import Default
-from twitch_desk.config import BOARD_SCHEMA_VERSION, BOARD_SNAPSHOT_KV_KEY, REGION_CODE
+from twitch_desk.config import (
+    BOARD_SCHEMA_VERSION,
+    BOARD_SNAPSHOT_KV_KEY,
+    REGION_CODE,
+    SHAREABLE_BOARD_KV_KEY,
+)
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "ebird_ca_on_sample.json"
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
@@ -252,8 +257,7 @@ async def test_scheduled_handler_runs_full_pipeline_and_writes_d1_and_kv(
     assert logged["event"] == "cron_complete"
     assert logged["openai_calls"] <= 5
     assert db.batch_calls == 1
-    assert len(kv.puts) == 1
-    assert kv.puts[0][0] == BOARD_SNAPSHOT_KV_KEY
+    assert [key for key, _ in kv.puts] == [BOARD_SNAPSHOT_KV_KEY, SHAREABLE_BOARD_KV_KEY]
 
 
 async def test_unknown_api_route_returns_404_json() -> None:

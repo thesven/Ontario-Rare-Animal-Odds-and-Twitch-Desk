@@ -40,6 +40,8 @@ from twitch_desk.config import (
     OPENAI_RESPONSES_URL,
     OPENAI_TIMEOUT_SECONDS,
     REGION_CODE,
+    SHAREABLE_BOARD_KV_KEY,
+    SHAREABLE_SCHEMA_VERSION,
     SNAPSHOT_RETENTION_DAYS,
     TAXON_GROUPS,
     TREND_DELTA_THRESHOLD,
@@ -108,6 +110,7 @@ from twitch_desk.scoring import (
     score_observations_batch,
     should_generate_briefing,
 )
+from twitch_desk.shareable import build_shareable_board, shareable_board_json
 from twitch_desk.storage import (
     PersistResult,
     PreviousRunState,
@@ -161,6 +164,8 @@ __all__ = [
     "OPEN_METEO_FORECAST_URL",
     "REGION_BOUNDS",
     "REGION_CODE",
+    "SHAREABLE_BOARD_KV_KEY",
+    "SHAREABLE_SCHEMA_VERSION",
     "SNAPSHOT_RETENTION_DAYS",
     "TAXON_GROUPS",
     "TREND_DELTA_THRESHOLD",
@@ -198,6 +203,7 @@ __all__ = [
     "build_open_meteo_url",
     "build_openai_responses_payload",
     "build_seed_board_snapshot",
+    "build_shareable_board",
     "canonical_binomial",
     "classify_ontario_region",
     "classify_rarity_tier",
@@ -229,6 +235,7 @@ __all__ = [
     "score_observations_batch",
     "select_briefing_candidates",
     "select_inat_candidates",
+    "shareable_board_json",
     "should_generate_briefing",
     "union_inat_carry_forward",
 ]
