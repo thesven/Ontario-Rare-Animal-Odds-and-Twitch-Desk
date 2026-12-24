@@ -1,4 +1,4 @@
-"""Deterministic refind probability scoring, rarity tiers, and briefing event gating."""
+"""Deterministic refind probability scoring and briefing event gating."""
 
 from __future__ import annotations
 
@@ -22,54 +22,12 @@ from twitch_desk.models import (
     FieldBriefing,
     NormalizedObservation,
     ProbabilityPoint,
-    RarityTier,
     ScoringFactor,
     TaxonGroup,
     TrendDirection,
     WeatherContext,
 )
-
-IRRUPTIVE_SPECIES_CODES: frozenset[str] = frozenset(
-    {
-        "snwowl1",  # Snowy Owl
-        "grgowl",  # Great Gray Owl
-        "nohowl",  # Northern Hawk Owl
-        "borowl",  # Boreal Owl
-        "bohwax",  # Bohemian Waxwing
-        "pingro",  # Pine Grosbeak
-        "evegro",  # Evening Grosbeak
-        "redcro",  # Red Crossbill
-        "wwcros",  # White-winged Crossbill
-        "comred",  # Common Redpoll
-        "hoared",  # Hoary Redpoll
-        "attwoo1",  # American Three-toed Woodpecker
-        "bkbwoo",  # Black-backed Woodpecker
-    }
-)
-
-MEGA_SPECIES_CODES: frozenset[str] = frozenset(
-    {
-        "varthr",  # Varied Thrush
-        "towsol",  # Townsend's Solitaire
-        "gyrfal",  # Gyrfalcon
-        "ivogul",  # Ivory Gull
-        "rosgul",  # Ross's Gull
-        "slbgul",  # Slaty-backed Gull
-        "smew",  # Smew
-        "tufduc",  # Tufted Duck
-        "garwar1",  # Garganey
-        "fiewar",  # Fieldfare
-        "redwin",  # Redwing
-        "brambl",  # Brambling
-        "verfly",  # Vermilion Flycatcher
-        "fotfly",  # Fork-tailed Flycatcher
-        "westan",  # Western Tanager
-        "paibun",  # Painted Bunting
-        "lazbun",  # Lazuli Bunting
-        "gcrfin",  # Gray-crowned Rosy-Finch
-        "ancmur",  # Ancient Murrelet
-    }
-)
+from twitch_desk.rarity import classify_rarity_tier, hard_to_find_reason
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,30 +69,6 @@ def _parse_utc_timestamp(value: datetime | str) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
-
-
-def classify_rarity_tier(observation: NormalizedObservation) -> RarityTier:
-    """Classify an Ontario alert into irruptive, mega, or notable rarity tiers."""
-    code = observation.species_code.strip().lower()
-    if code in IRRUPTIVE_SPECIES_CODES:
-        return "irruptive"
-    if (
-        observation.is_threatened
-        # Confirmation volume signals rarity only for eBird notable-list alerts; iNat
-        # ingests every photo-backed sighting, so 5 photos of a common species is not MEGA.
-        or (observation.confirmation_count >= 5 and observation.data_source != "inaturalist")
-        or (
-            code in MEGA_SPECIES_CODES
-            and (observation.is_reviewed_valid or observation.confirmation_count >= 2)
-        )
-        or (
-            observation.global_obs_count is not None
-            and observation.global_obs_count <= 2_500
-            and observation.is_reviewed_valid
-        )
-    ):
-        return "mega"
-    return "notable"
 
 
 def compute_trend(
@@ -433,6 +367,7 @@ def score_alert(
         photo_url=observation.photo_url,
         photo_attribution=observation.photo_attribution,
         external_url=observation.external_url,
+        hard_to_find=hard_to_find_reason(observation),
         is_reviewed_valid=observation.is_reviewed_valid,
         global_obs_count=observation.global_obs_count,
     )

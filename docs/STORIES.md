@@ -327,7 +327,7 @@ Implement the deterministic, transparent `refind_probability` (`0.05–0.95`) sc
        - Calm/favorable (`wind_speed_kmh <= 15` and `precipitation_mm == 0`): `+0.04`.
    - Record every non-zero factor in `scoring_factors` so the UI displays why an alert has its score.
 2. **Rarity Tier (`mega` | `notable` | `irruptive`):**
-   - Classify irruptive Ontario winter/boreal species (e.g., Snowy Owl, Great Gray Owl, Northern Hawk Owl, Bohemian Waxwing, Pine Grosbeak, Evening Grosbeak, Red/White-winged Crossbill, Hoary/Common Redpoll) as `"irruptive"`; high-rarity/single-observer vagrants (`obsReviewed` or low local frequency) or `confirmation_count >= 5` standout mega-rarities via a clean configurable mapping/heuristic (`"mega"` vs `"notable"`).
+   - Classify irruptive Ontario winter/boreal species (e.g., Snowy Owl, Great Gray Owl, Northern Hawk Owl, Bohemian Waxwing, Pine Grosbeak, Evening Grosbeak, Red/White-winged Crossbill, Hoary/Common Redpoll) as `"irruptive"`; confirmed vagrants and vertebrates with few iNaturalist records as `"mega"`; everything else as `"notable"`. The lists and the separate hard-to-find rule are in `src/twitch_desk/rarity.py`.
 3. **Trend & OpenAI Event Gate (`should_generate_briefing(...)`):**
    - Compare against previous `SightingRecord` from D1:
      - `is_new`: `trend_direction = "new"`, `probability_delta = 0.0` -> **trigger briefing**.

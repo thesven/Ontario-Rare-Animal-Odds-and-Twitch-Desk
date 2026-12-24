@@ -231,6 +231,7 @@ def _shareable_sighting(alert: BoardAlert, *, public_id: str, now: datetime) -> 
         "scientific_name": alert.scientific_name,
         "taxon_group": alert.taxon_group,
         "rarity_tier": alert.rarity_tier,
+        "hard_to_find": alert.hard_to_find,
         "is_threatened": alert.is_threatened,
         "corridor": alert.ontario_region,
         "county": alert.county_name or None,

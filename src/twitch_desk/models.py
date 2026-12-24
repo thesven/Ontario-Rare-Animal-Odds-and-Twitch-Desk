@@ -16,6 +16,7 @@ from twitch_desk.config import (
 )
 
 RarityTier = Literal["mega", "notable", "irruptive"]
+HardToFindReason = Literal["owl", "stray", "winter_wanderer", "few_records"]
 TrendDirection = Literal["new", "rising", "fading", "steady"]
 BoardStatus = Literal["live", "quiet"]
 TaxonGroup = Literal["birds", "mammals", "amphibians", "insects"]
@@ -239,6 +240,8 @@ class BoardAlert:
     photo_url: str | None = None
     photo_attribution: str | None = None
     external_url: str | None = None
+    # Why the animal counts as hard to find, or None. Worked out on every run, not stored.
+    hard_to_find: HardToFindReason | None = None
     # Persisted to D1 so carried-forward iNat alerts can be rebuilt and ranked; not part
     # of the public board JSON.
     is_reviewed_valid: bool = False
@@ -303,6 +306,7 @@ class BoardAlert:
             "photo_url": self.photo_url,
             "photo_attribution": self.photo_attribution,
             "external_url": self.external_url,
+            "hard_to_find": self.hard_to_find,
         }
 
 

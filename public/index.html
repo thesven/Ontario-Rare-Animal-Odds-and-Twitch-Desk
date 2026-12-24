@@ -115,6 +115,21 @@
         aria-label="Filter by wildlife taxon"
       ></div>
 
+      <section
+        id="hard-to-find"
+        class="hard-strip"
+        aria-labelledby="hard-to-find-heading"
+        hidden
+      >
+        <div class="section-bar">
+          <h2 id="hard-to-find-heading" class="section-title">Hard to find right now</h2>
+          <p id="hard-to-find-meta" class="section-meta">
+            Owls first. A low percentage still means a long shot.
+          </p>
+        </div>
+        <ol id="hard-to-find-list" class="hard-list" role="list"></ol>
+      </section>
+
       <section class="analytics-deck" aria-labelledby="analytics-heading">
         <div class="section-bar">
           <div>
@@ -240,6 +255,7 @@
               <span class="legend-item"><span class="legend-dot legend-mega" aria-hidden="true"></span>Mega</span>
               <span class="legend-item"><span class="legend-dot legend-irruptive" aria-hidden="true"></span>Irruptive</span>
               <span class="legend-item"><span class="legend-dot legend-notable" aria-hidden="true"></span>Notable</span>
+              <span class="legend-item"><span class="legend-dot legend-hard" aria-hidden="true"></span>Hard to find</span>
               <span class="legend-item"><span class="legend-dot legend-cluster" aria-hidden="true"></span>Cluster</span>
             </div>
           </div>

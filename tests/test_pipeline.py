@@ -159,6 +159,49 @@ def test_build_seed_board_snapshot_from_fixture() -> None:
     )
 
 
+async def test_hard_to_find_animals_get_the_weather_check_first() -> None:
+    duck = next(
+        record
+        for record in json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+        if record["speciesCode"] == "harduc"
+    )
+    owl = {
+        **duck,
+        "speciesCode": "nswowl",
+        "comName": "Northern Saw-whet Owl",
+        "sciName": "Aegolius acadicus",
+        "locId": "L42",
+        "lat": 42.3,
+        "lng": -82.6,
+        "subId": "S42",
+    }
+    weather_urls: list[str] = []
+
+    async def mock_fetch_json(url: str, headers: dict[str, str]) -> Any:
+        if "api.ebird.org" in url:
+            return [*({**duck, "subId": f"S{n}"} for n in range(6)), owl]
+        weather_urls.append(url)
+        return []
+
+    async def mock_post_json(url: str, headers: dict[str, str], body: Any, timeout_s: float) -> Any:
+        raise AssertionError("no AI call without a key")
+
+    await run_ingestion_pipeline(
+        ebird_api_key="ebird-test-key",
+        openai_api_key=None,
+        db=_LocalSqliteD1(),
+        board_kv=StubKV(),
+        fetch_json=mock_fetch_json,
+        post_json=mock_post_json,
+        now_utc=datetime(2026, 12, 3, 14, 30, tzinfo=UTC),
+        include_inaturalist=False,
+        weather_max_cells=1,
+    )
+
+    assert len(weather_urls) == 1
+    assert "latitude=42.3&" in weather_urls[0]
+
+
 def _inat_row(obs_id: int, *, iconic: str, lat: float, lng: float, observed: str) -> dict[str, Any]:
     return {
         "id": obs_id,
