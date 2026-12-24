@@ -31,6 +31,7 @@ Run these yourself; don't ask the user to.
 - `migrations/`: D1 SQLite schema migrations
 - `tests/`: `pytest` unit and Worker handler tests mirroring `src/`
 - `docs/PRD.md`, `docs/STORIES.md`: Product Requirements Document and ordered V1 implementation stories
+- `mcp/`: Separate TypeScript Worker, the read-only MCP server over the shareable board copy. It has its own `package.json`, `wrangler.jsonc`, migrations, tests and `README.md`; run `npm ci && npm run check` there
 - `.agents/`, `.codex/`, `.claude/`: Shared hooks, skills, guardrails, and MCP configs for Antigravity, OpenAI Codex, and Claude Code (`CLAUDE.md` imports `AGENTS.md`)
 
 ## Rules
@@ -40,6 +41,8 @@ Run these yourself; don't ask the user to.
 - Don't add a dependency for what Python stdlib or Workers Web APIs can do; runtime packages must be pure-Python or Pyodide-supported wheels. Ask before adding one.
 - Comments describe what the code does and why, never edit history ("added", "fixed", ticket numbers).
 - Never read or print secrets (`.env`, `.dev.vars`, keys). Use `.dev.vars.example` for variable names.
+- The repo is public: never commit an MCP key, a test key or a real KV or D1 ID. `mcp/` tests make their keys at run time.
+- When the shareable copy's layout changes, raise `SHAREABLE_SCHEMA_VERSION` and update `mcp/src/board.ts` with it.
 - Never force-push, rewrite shared history, or commit to `main` directly (use feature branches).
 - Keep agent customizations compatible across all three supported harnesses: Antigravity (`.agents/`), OpenAI Codex (`.codex/`), and Claude Code (`.claude/`, `CLAUDE.md`).
 - Zero LLM calls on visitor requests: OpenAI calls run only inside `scheduled` ingestion when a new alert appears or `refind_probability` moves past threshold, using strict JSON Schema validation, timeouts, and fallback copy.

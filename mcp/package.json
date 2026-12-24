@@ -1,0 +1,28 @@
+{
+  "name": "ontario-bird-desk-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only MCP server for the Ontario bird desk's shareable board copy.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "node --test --test-concurrency=1 'test/*.test.ts'",
+    "check": "npm run typecheck && npm test",
+    "new-key": "node scripts/new-key.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "22.19.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}
