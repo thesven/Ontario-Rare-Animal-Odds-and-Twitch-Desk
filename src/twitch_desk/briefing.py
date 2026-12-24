@@ -12,7 +12,9 @@ from twitch_desk.config import (
     BRIEFING_BODY_MAX_CHARS,
     BRIEFING_HEADLINE_MAX_CHARS,
     MAX_BRIEFINGS_PER_RUN,
+    OPENAI_MAX_OUTPUT_TOKENS,
     OPENAI_MODEL,
+    OPENAI_REASONING_EFFORT,
     OPENAI_RESPONSES_URL,
     OPENAI_TIMEOUT_SECONDS,
 )
@@ -53,7 +55,8 @@ _ANALYST_INSTRUCTIONS = (
     "present in the input. For private or obscured locations, remind observers not to trespass "
     "or seek exact coordinates. For owls or roosting birds, emphasize safe distance and zero "
     "playback or baiting; for threatened taxa and amphibians, advise against handling or "
-    "disturbing cover objects and wetland margins."
+    "disturbing cover objects and wetland margins. Keep the headline under 200 characters and "
+    "every other field under 400 characters."
 )
 
 
@@ -126,7 +129,10 @@ def build_openai_responses_payload(
         "instructions": _ANALYST_INSTRUCTIONS,
         "input": json.dumps(alert_context, ensure_ascii=False),
         "text": {"format": FIELD_BRIEFING_JSON_SCHEMA},
-        "max_output_tokens": 450,
+        # Reasoning tokens count toward max_output_tokens and add latency, so the default
+        # effort could use up the reply budget or the request timeout before any JSON.
+        "reasoning": {"effort": OPENAI_REASONING_EFFORT},
+        "max_output_tokens": OPENAI_MAX_OUTPUT_TOKENS,
         "store": False,
     }
 
@@ -146,6 +152,9 @@ def _extract_output_text(response_payload: Any) -> str:
     text_chunks: list[str] = []
     for item in output_items:
         if not isinstance(item, Mapping):
+            continue
+        # Working notes can arrive as a separate message ahead of the final JSON answer.
+        if item.get("phase") == "commentary":
             continue
         content_blocks = item.get("content")
         if not isinstance(content_blocks, Sequence) or isinstance(content_blocks, (str, bytes)):
