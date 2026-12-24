@@ -3,8 +3,10 @@
 import json
 import re
 from pathlib import Path
+from typing import get_args
 
 from twitch_desk.config import BASE_REFIND_PRIOR, ONTARIO_REGIONS
+from twitch_desk.models import HardToFindReason
 from twitch_desk.regions import ONTARIO_BOUNDS, REGION_BOUNDS
 
 PUBLIC_DIR = Path(__file__).resolve().parent.parent / "public"
@@ -176,3 +178,28 @@ def test_analytics_js_privacy_guards_and_app_instrumentation() -> None:
         "outbound_observation_click",
     ):
         assert event_name in app_js
+
+
+def test_hard_to_find_labels_cover_every_reason_and_reach_the_page() -> None:
+    rarity_js = (PUBLIC_DIR / "rarity.js").read_text(encoding="utf-8")
+    labels = re.search(r"HARD_TO_FIND_LABELS = \{(.*?)\};", rarity_js, re.DOTALL)
+    assert labels is not None
+    keys = re.findall(r"^  (\w+): \"", labels.group(1), re.MULTILINE)
+    assert set(keys) == set(get_args(HardToFindReason))
+    # The order of the labels is the order of the strip, and owls lead it.
+    assert keys[0] == "owl"
+
+    html = (PUBLIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="hard-to-find-list"' in html
+    assert html.index('id="hard-to-find"') < html.index('id="odds-list"')
+    app_js = (PUBLIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "renderHardToFindStrip()" in app_js
+    assert "state.hardToFindOnly" in app_js
+
+
+def test_map_keeps_hard_to_find_sightings_out_of_clusters() -> None:
+    map_js = (PUBLIC_DIR / "map.js").read_text(encoding="utf-8")
+    source = re.search(r"addSource\(HARD_SOURCE_ID, \{(.*?)\}\);", map_js, re.DOTALL)
+    assert source is not None
+    assert "cluster" not in source.group(1)
+    assert "hardToFindAlerts()" in source.group(1)

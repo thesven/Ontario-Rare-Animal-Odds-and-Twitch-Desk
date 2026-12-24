@@ -25,11 +25,12 @@ This document describes the telemetry and product-analytics architecture for **O
 | `page_view` | Initial page load | Built-in GA4 `page_location`, `page_referrer` |
 | `board_loaded` | First `/api/board` load succeeds | `active_alerts`, `ebird_count`, `inat_count`, `snapshot_age_minutes`, `view_mode` |
 | `select_taxon` | Taxon pill clicked | `taxon_group`, `result_count` |
+| `filter_hard_to_find` | "Hard to find" pill switched on or off | `enabled`, `result_count` |
 | `filter_region` | Ontario corridor pill clicked | `ontario_region`, `result_count` |
 | `search_alerts` | Search input debounced (600ms, ≥ 2 chars) | `search_term`, `result_count` |
 | `sort_alerts` | Sort dropdown changed | `sort_by` |
 | `reset_filters` | Reset All Filters clicked | `previous_taxon`, `previous_region`, `had_search` |
-| `open_briefing` | Briefing drawer opened | `alert_id`, `species_name`, `taxon_group`, `data_source`, `ontario_region`, `rarity_tier`, `refind_probability_pct`, `has_photo`, `trigger_source` |
+| `open_briefing` | Briefing drawer opened | `alert_id`, `species_name`, `taxon_group`, `data_source`, `ontario_region`, `rarity_tier`, `hard_to_find`, `refind_probability_pct`, `has_photo`, `trigger_source` |
 | `locate_on_map` | Map pin button clicked on card | `species_name`, `taxon_group`, `ontario_region` |
 | `outbound_observation_click` | "View eBird hotspot" / "View on iNaturalist" clicked | `data_source`, `species_name`, `taxon_group`, `ontario_region`, `link_domain` |
 | `toggle_odds_format` | Probability (%) vs American odds | `odds_format` |

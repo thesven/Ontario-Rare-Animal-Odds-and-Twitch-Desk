@@ -19,6 +19,7 @@ from twitch_desk.config import (
     OPENAI_TIMEOUT_SECONDS,
 )
 from twitch_desk.models import BoardAlert, FieldBriefing
+from twitch_desk.rarity import is_owl
 
 logger = logging.getLogger(__name__)
 
@@ -80,11 +81,6 @@ def _truncate_text(text: str, max_chars: int) -> str:
     if len(cleaned) <= max_chars:
         return cleaned
     return cleaned[: max_chars - 1].rstrip() + "…"
-
-
-def _is_owl_or_roost_species(alert: BoardAlert) -> bool:
-    code = alert.species_code.strip().lower()
-    return "owl" in alert.common_name.lower() or code in {"snwowl1", "grgowl", "nohowl", "borowl"}
 
 
 def build_openai_responses_payload(
@@ -266,7 +262,7 @@ def build_fallback_briefing(alert: BoardAlert, *, generated_at: str) -> FieldBri
         considerations.append(
             "Public hotspot: stay on designated trails and park only in marked areas."
         )
-    if _is_owl_or_roost_species(alert):
+    if is_owl(alert.scientific_name):
         considerations.append(
             "Maintain generous distance from roosting owls and avoid playback or baiting."
         )
@@ -297,13 +293,14 @@ def select_briefing_candidates(
     *,
     max_calls: int = MAX_BRIEFINGS_PER_RUN,
 ) -> tuple[tuple[BoardAlert, ...], tuple[BoardAlert, ...]]:
-    """Prioritize new high-probability alerts and largest line moves within max_calls."""
+    """Prioritize hard-to-find animals, then new likely alerts and large moves, in max_calls."""
     if max_calls <= 0:
         return ((), tuple(eligible_alerts))
 
     prioritized = sorted(
         eligible_alerts,
         key=lambda alert: (
+            alert.hard_to_find is None,
             0 if alert.trend_direction == "new" else 1,
             -alert.refind_probability
             if alert.trend_direction == "new"

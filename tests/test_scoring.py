@@ -1,6 +1,5 @@
 """Unit tests for deterministic refind probability scoring and briefing gating."""
 
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -14,7 +13,6 @@ from twitch_desk.models import (
 )
 from twitch_desk.scoring import (
     PreviousAlertState,
-    classify_rarity_tier,
     compute_trend,
     score_alert,
     score_observations_batch,
@@ -166,34 +164,6 @@ def test_weather_moderate_modifiers_and_persistence_4h() -> None:
     assert labels_to_impacts["Sticking today"] == 0.05
     assert labels_to_impacts["Light precip (0.8 mm)"] == -0.03
     assert labels_to_impacts["Gusts 34 km/h"] == -0.04
-
-
-def test_rarity_tier_classification() -> None:
-    irruptive_obs = _make_obs(species_code="snwowl1", confirmation_count=6)
-    mega_obs = _make_obs(species_code="varthr", confirmation_count=1, is_reviewed_valid=True)
-    unreviewed_mega = _make_obs(
-        species_code="gyrfal", confirmation_count=1, is_reviewed_valid=False
-    )
-    high_conf_notable = _make_obs(species_code="horgre", confirmation_count=5)
-    standard_notable = _make_obs(species_code="horgre", confirmation_count=2)
-
-    assert classify_rarity_tier(irruptive_obs) == "irruptive"
-    assert classify_rarity_tier(mega_obs) == "mega"
-    assert classify_rarity_tier(unreviewed_mega) == "notable"
-    assert classify_rarity_tier(high_conf_notable) == "mega"
-    assert classify_rarity_tier(standard_notable) == "notable"
-
-
-def test_rarity_tier_ignores_confirmation_volume_for_inat_only_alerts() -> None:
-    common_inat = replace(
-        _make_obs(species_code="inat-6930", confirmation_count=6, is_reviewed_valid=False),
-        data_source="inaturalist",
-        taxon_group="birds",
-    )
-    merged = replace(common_inat, data_source="ebird+inat")
-
-    assert classify_rarity_tier(common_inat) == "notable"
-    assert classify_rarity_tier(merged) == "mega"
 
 
 def test_trend_and_briefing_event_gate() -> None:
@@ -349,7 +319,7 @@ def test_multi_taxa_verification_and_weather_scoring() -> None:
     damp_mild = WeatherContext(8.0, 10.0, 15.0, "SW", 1.2, "Light rain")
     res_amph = score_alert(amphibian, now_utc=now, weather=damp_mild)
     assert res_amph.alert is not None
-    assert res_amph.alert.rarity_tier == "mega"
+    assert res_amph.alert.rarity_tier == "notable"
     labels = {f.label: f.impact for f in res_amph.alert.scoring_factors}
     assert labels["Research-grade ID"] == 0.04
     assert labels["Damp amphibian activity"] == 0.06

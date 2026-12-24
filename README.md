@@ -87,6 +87,16 @@ Each active sighting starts from a rarity-aware base prior (`BASE_REFIND_PRIOR` 
 4. **Weather Context:** High wind gusts or adverse precipitation apply a modest field-detectability penalty.
 5. **Odds Mapping:** Clamped `refind_probability` (`0.05`–`0.95`) converts directly to American odds (e.g. `75%` → `-300`, `40%` → `+150`) and records line movement against prior D1 snapshots.
 
+### Hard-to-find animals
+
+Owls and other hard-to-find animals are pinned above the board, badged in the list, and ringed on the map, where they never join a cluster. They are also first in line for AI briefings and weather, and are never the ones cut when the iNaturalist list is trimmed. The rule is in `src/twitch_desk/rarity.py`:
+
+- every owl;
+- the strays and winter wanderers listed there, matched on scientific name;
+- birds, mammals and amphibians with a research-grade ID and at most 4,000 iNaturalist observations worldwide (`FEW_RECORDS_MAX_OBSERVATIONS`).
+
+Insects are left out of the last rule, because many have few records only because few people can identify them. Being popular or threatened doesn't count by itself. None of this changes the odds, so a pinned owl can still be a long shot.
+
 ### Keeping score
 
 Each morning the first run after 6 AM Ontario time copies every active line into the D1 table `odds_grades`. On the following mornings the first report after it is added. Unlike the 14-day line history, these rows are never pruned, so the odds can be graded against what happened. A missing report means nobody reported the animal there again, not that it had left. Raise `SCORING_VERSION` in `src/twitch_desk/config.py` whenever the scoring changes.

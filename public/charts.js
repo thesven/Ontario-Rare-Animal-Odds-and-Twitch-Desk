@@ -1,3 +1,5 @@
+import { sortHardToFind } from "/rarity.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BASE_PRIOR_PROB = 0.35;
 
@@ -189,10 +191,8 @@ export function renderFeaturedMoversStrip(
   );
   tryPick(
     "Featured rarity",
-    list.filter((a) => a.rarity_tier === "mega" || a.rarity_tier === "irruptive"),
-    (a, b) =>
-      (b.rarity_tier === "mega" ? 2 : 1) - (a.rarity_tier === "mega" ? 2 : 1) ||
-      b.refind_probability - a.refind_probability,
+    sortHardToFind(list.filter((a) => a.hard_to_find)),
+    () => 0,
   );
   tryPick(
     "Most confirmed",
@@ -201,7 +201,7 @@ export function renderFeaturedMoversStrip(
   );
   tryPick(
     "Longest shot",
-    list.filter((a) => a.rarity_tier !== "notable"),
+    list.filter((a) => a.hard_to_find),
     (a, b) => a.refind_probability - b.refind_probability,
   );
 

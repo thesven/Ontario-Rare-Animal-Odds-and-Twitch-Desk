@@ -13,6 +13,8 @@ INAT_PER_PAGE = 60
 INAT_USER_AGENT = "OntarioWildlifeTwitchDesk/2.0"
 CROSS_SOURCE_MERGE_RADIUS_KM = 1.0
 MAX_INAT_ALERTS_PER_RUN = 100
+# A vertebrate with this many iNaturalist observations worldwide, or fewer, is hard to find.
+FEW_RECORDS_MAX_OBSERVATIONS = 4_000
 WEATHER_GRID_PRECISION = 1
 WEATHER_MAX_GRID_CELLS = 40
 BOARD_SCHEMA_VERSION = 2
