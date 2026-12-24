@@ -27,6 +27,28 @@ const FALLBACK_DARK_STYLE = {
 };
 
 const SOURCE_ID = "ontario-alerts";
+// Hard-to-find sightings live in a source of their own, so they never disappear into a cluster.
+const HARD_SOURCE_ID = "ontario-hard-to-find";
+
+const POINT_COLOR = [
+  "match",
+  ["get", "rarity_tier"],
+  "mega",
+  "#e06377",
+  "irruptive",
+  "#d9ae5f",
+  "#a996d4",
+];
+
+const POINT_RADIUS = [
+  "interpolate",
+  ["linear"],
+  ["coalesce", ["get", "refind_probability"], 0.5],
+  0.1,
+  6.5,
+  0.95,
+  10,
+];
 
 const TIER_LABELS = {
   mega: "Mega",
@@ -39,6 +61,13 @@ const TAXON_LABELS = {
   mammals: "Mammals",
   amphibians: "Amphibians",
   insects: "Insects",
+};
+
+const HALO_PAINT = {
+  "circle-color": "rgba(212, 175, 100, 0.24)",
+  "circle-radius": 15,
+  "circle-stroke-width": 2,
+  "circle-stroke-color": "#d4af64",
 };
 
 function toLngLatBounds(bounds) {
@@ -100,7 +129,8 @@ function buildPopupContent(alert, onSelectAlert) {
       : alert.data_source === "inaturalist"
         ? "iNaturalist"
         : "eBird";
-  tier.textContent = `${tierText} · ${taxonText} · ${sourceText}`;
+  const hardText = alert.hard_to_find ? "Hard to find · " : "";
+  tier.textContent = `${hardText}${tierText} · ${taxonText} · ${sourceText}`;
 
   const meta = document.createElement("div");
   meta.className = "map-popup-meta tabular";
@@ -151,17 +181,21 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
     container.replaceChildren(box);
   };
 
+  const otherAlerts = () => latestAlerts.filter((alert) => !alert.hard_to_find);
+  const hardToFindAlerts = () => latestAlerts.filter((alert) => alert.hard_to_find);
+
   const syncData = () => {
     if (!map || !isReady) return;
-    const source = map.getSource(SOURCE_ID);
-    if (source) {
-      source.setData(alertsToFeatureCollection(latestAlerts));
-    }
+    map.getSource(SOURCE_ID)?.setData(alertsToFeatureCollection(otherAlerts()));
+    map.getSource(HARD_SOURCE_ID)?.setData(alertsToFeatureCollection(hardToFindAlerts()));
   };
 
   const syncSelectedFilter = () => {
-    if (!map || !isReady || !map.getLayer("unclustered-halo")) return;
-    map.setFilter("unclustered-halo", ["==", ["get", "alert_id"], selectedAlertId || ""]);
+    if (!map || !isReady) return;
+    for (const layer of ["unclustered-halo", "hard-to-find-halo"]) {
+      if (!map.getLayer(layer)) continue;
+      map.setFilter(layer, ["==", ["get", "alert_id"], selectedAlertId || ""]);
+    }
   };
 
   const installAlertLayers = () => {
@@ -173,7 +207,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
 
     map.addSource(SOURCE_ID, {
       type: "geojson",
-      data: alertsToFeatureCollection(latestAlerts),
+      data: alertsToFeatureCollection(otherAlerts()),
       cluster: true,
       clusterMaxZoom: 10,
       clusterRadius: 42,
@@ -222,12 +256,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       type: "circle",
       source: SOURCE_ID,
       filter: ["==", ["get", "alert_id"], selectedAlertId || ""],
-      paint: {
-        "circle-color": "rgba(212, 175, 100, 0.24)",
-        "circle-radius": 15,
-        "circle-stroke-width": 2,
-        "circle-stroke-color": "#d4af64",
-      },
+      paint: HALO_PAINT,
     });
 
     map.addLayer({
@@ -236,26 +265,45 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       source: SOURCE_ID,
       filter: ["!", ["has", "point_count"]],
       paint: {
-        "circle-color": [
-          "match",
-          ["get", "rarity_tier"],
-          "mega",
-          "#e06377",
-          "irruptive",
-          "#d9ae5f",
-          "#a996d4",
-        ],
-        "circle-radius": [
-          "interpolate",
-          ["linear"],
-          ["coalesce", ["get", "refind_probability"], 0.5],
-          0.1,
-          6.5,
-          0.95,
-          10,
-        ],
+        "circle-color": POINT_COLOR,
+        "circle-radius": POINT_RADIUS,
         "circle-stroke-width": 2,
         "circle-stroke-color": "#0d0c11",
+      },
+    });
+
+    map.addSource(HARD_SOURCE_ID, {
+      type: "geojson",
+      data: alertsToFeatureCollection(hardToFindAlerts()),
+    });
+
+    map.addLayer({
+      id: "hard-to-find-halo",
+      type: "circle",
+      source: HARD_SOURCE_ID,
+      filter: ["==", ["get", "alert_id"], selectedAlertId || ""],
+      paint: HALO_PAINT,
+    });
+
+    map.addLayer({
+      id: "hard-to-find-ring",
+      type: "circle",
+      source: HARD_SOURCE_ID,
+      paint: {
+        "circle-color": "rgba(13, 12, 17, 0.85)",
+        "circle-radius": ["+", POINT_RADIUS, 3],
+        "circle-stroke-width": 2.5,
+        "circle-stroke-color": "#e6c98a",
+      },
+    });
+
+    map.addLayer({
+      id: "hard-to-find-point",
+      type: "circle",
+      source: HARD_SOURCE_ID,
+      paint: {
+        "circle-color": POINT_COLOR,
+        "circle-radius": POINT_RADIUS,
       },
     });
   };
@@ -321,6 +369,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
   });
 
   map.on("click", "clusters", (event) => {
+    if (map.queryRenderedFeatures(event.point, { layers: ["hard-to-find-ring"] }).length > 0) return;
     const features = map.queryRenderedFeatures(event.point, { layers: ["clusters"] });
     const cluster = features[0];
     if (!cluster) return;
@@ -336,15 +385,18 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
     });
   });
 
-  map.on("click", "unclustered-point", (event) => {
-    const feature = event.features?.[0];
-    const alertId = feature?.properties?.alert_id;
+  // The ring layer is listed first because it is drawn on top: one click opens one sighting.
+  map.on("click", (event) => {
+    const layers = ["hard-to-find-ring", "unclustered-point"].filter((id) => map.getLayer(id));
+    const alertId = layers
+      .map((id) => map.queryRenderedFeatures(event.point, { layers: [id] })[0])
+      .find(Boolean)?.properties?.alert_id;
     if (typeof alertId === "string" && onSelectAlert) {
       onSelectAlert(alertId);
     }
   });
 
-  for (const layer of ["clusters", "unclustered-point"]) {
+  for (const layer of ["clusters", "unclustered-point", "hard-to-find-ring"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });

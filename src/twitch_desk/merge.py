@@ -9,21 +9,9 @@ from datetime import UTC, datetime
 
 from twitch_desk.config import CROSS_SOURCE_MERGE_RADIUS_KM, MAX_INAT_ALERTS_PER_RUN
 from twitch_desk.models import NormalizedObservation
+from twitch_desk.rarity import canonical_binomial, hard_to_find_reason
 
 _EARTH_RADIUS_KM = 6371.0088
-_HYBRID_SIGN = "\u00d7"
-
-
-def canonical_binomial(scientific_name: str) -> str:
-    """Normalize a binomial or trinomial scientific name to lowercase genus + species.
-
-    Hybrid names (``Anas platyrhynchos x rubripes``, written with ``x`` or the U+00D7
-    sign) return an empty key so they never merge into either parent species.
-    """
-    parts = scientific_name.strip().lower().split()
-    if len(parts) < 2 or any(part == "x" or _HYBRID_SIGN in part for part in parts):
-        return ""
-    return f"{parts[0]} {parts[1]}"
 
 
 def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -193,11 +181,12 @@ def union_inat_carry_forward(
 
 def _inat_priority_key(
     obs: NormalizedObservation,
-) -> tuple[bool, bool, int, bool, float, int, str]:
+) -> tuple[bool, bool, bool, int, bool, float, int, str]:
     last_seen = datetime.fromisoformat(obs.last_seen_at.replace("Z", "+00:00"))
     if last_seen.tzinfo is None:
         last_seen = last_seen.replace(tzinfo=UTC)
     return (
+        hard_to_find_reason(obs) is None,
         not obs.is_threatened,
         obs.global_obs_count is None,
         obs.global_obs_count if obs.global_obs_count is not None else 0,
@@ -215,9 +204,9 @@ def select_inat_candidates(
 ) -> tuple[tuple[NormalizedObservation, ...], int]:
     """Keep every eBird-backed alert plus the top ``limit`` iNat-only alerts.
 
-    iNat-only alerts rank by threatened status, global rarity (fewer worldwide
-    observations first, unknown last), research grade, recency, then confirmations, with
-    ``alert_id`` as a deterministic tie-break so the kept set does not churn between runs.
+    iNat-only alerts rank by hard-to-find status, threatened status, global rarity (fewer
+    worldwide observations first, unknown last), research grade, recency, then confirmations,
+    with ``alert_id`` as a deterministic tie-break so the kept set does not churn between runs.
     Returns the kept observations in their input order and how many iNat alerts were cut.
     """
     inat_only = [obs for obs in observations if obs.data_source == "inaturalist"]

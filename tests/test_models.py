@@ -141,6 +141,7 @@ def test_board_snapshot_matches_canonical_schema() -> None:
         "photo_url",
         "photo_attribution",
         "external_url",
+        "hard_to_find",
     }
     assert alert_dict["weather"] == weather.to_dict()
     assert alert_dict["briefing"] == {

@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -49,6 +49,7 @@ from twitch_desk.merge import (
     union_inat_carry_forward,
 )
 from twitch_desk.models import BoardAlert, BoardSnapshot, NormalizedObservation, WeatherContext
+from twitch_desk.rarity import hard_to_find_reason
 from twitch_desk.scoring import score_observations_batch
 from twitch_desk.shareable import shareable_board_json
 from twitch_desk.storage import load_previous_alert_states, persist_pipeline_state
@@ -197,6 +198,7 @@ async def run_ingestion_pipeline(
     weather_candidates = sorted(
         recent_observations,
         key=lambda obs: (
+            hard_to_find_reason(obs) is None,
             not obs.is_threatened,
             obs.data_source != "ebird+inat",
             -obs.confirmation_count,
@@ -307,42 +309,7 @@ def build_seed_board_snapshot(
     seeded_alerts: list[BoardAlert] = []
     for alert in ranked_alerts:
         fallback = build_fallback_briefing(alert, generated_at=now_iso)
-        seeded_alerts.append(
-            BoardAlert(
-                alert_id=alert.alert_id,
-                species_code=alert.species_code,
-                common_name=alert.common_name,
-                scientific_name=alert.scientific_name,
-                hotspot_id=alert.hotspot_id,
-                hotspot_name=alert.hotspot_name,
-                county_name=alert.county_name,
-                ontario_region=alert.ontario_region,
-                lat=alert.lat,
-                lng=alert.lng,
-                is_private_location=alert.is_private_location,
-                rarity_tier=alert.rarity_tier,
-                first_seen_at=alert.first_seen_at,
-                last_seen_at=alert.last_seen_at,
-                confirmation_count=alert.confirmation_count,
-                observer_count=alert.observer_count,
-                refind_probability=alert.refind_probability,
-                implied_odds=alert.implied_odds,
-                trend_direction=alert.trend_direction,
-                probability_delta=alert.probability_delta,
-                probability_history=alert.probability_history,
-                scoring_factors=alert.scoring_factors,
-                weather=alert.weather,
-                briefing=fallback,
-                taxon_group=alert.taxon_group,
-                data_source=alert.data_source,
-                is_threatened=alert.is_threatened,
-                photo_url=alert.photo_url,
-                photo_attribution=alert.photo_attribution,
-                external_url=alert.external_url,
-                is_reviewed_valid=alert.is_reviewed_valid,
-                global_obs_count=alert.global_obs_count,
-            )
-        )
+        seeded_alerts.append(replace(alert, briefing=fallback))
 
     active_count = len(seeded_alerts)
     return BoardSnapshot(

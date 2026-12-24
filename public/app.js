@@ -10,6 +10,7 @@ import {
   renderTierBreakdownCard,
   renderWeatherTelemetryViz,
 } from "/charts.js";
+import { HARD_TO_FIND_LABELS, sortHardToFind } from "/rarity.js";
 import { createOntarioMapController } from "/map.js";
 import { createDebouncedTracker, initAnalytics, trackEvent } from "/analytics.js";
 
@@ -61,6 +62,7 @@ const state = {
   selectedRegion: "ALL",
   selectedTier: "ALL",
   selectedBand: "ALL",
+  hardToFindOnly: false,
   searchQuery: "",
   sortBy: "odds",
   oddsFormat: "pct",
@@ -84,6 +86,8 @@ const els = {
   pctBtn: document.getElementById("odds-format-pct"),
   americanBtn: document.getElementById("odds-format-american"),
   taxonPills: document.getElementById("taxon-pills"),
+  hardStrip: document.getElementById("hard-to-find"),
+  hardList: document.getElementById("hard-to-find-list"),
   toggleAnalyticsBtn: document.getElementById("toggle-analytics-btn"),
   analyticsBody: document.getElementById("analytics-body"),
   featuredMoversStrip: document.getElementById("featured-movers-strip"),
@@ -166,6 +170,7 @@ function hasActiveFilters() {
     state.selectedRegion !== "ALL" ||
     state.selectedTier !== "ALL" ||
     state.selectedBand !== "ALL" ||
+    state.hardToFindOnly ||
     state.searchQuery.trim() !== ""
   );
 }
@@ -187,6 +192,7 @@ function getFilteredAlerts() {
     if (!matchesOddsBand(alert.refind_probability, state.selectedBand)) {
       return false;
     }
+    if (state.hardToFindOnly && !alert.hard_to_find) return false;
     if (!query) return true;
     const haystack = [
       alert.common_name,
@@ -196,6 +202,7 @@ function getFilteredAlerts() {
       alert.hotspot_name,
       alert.county_name,
       alert.ontario_region,
+      alert.hard_to_find ? `hard to find ${HARD_TO_FIND_LABELS[alert.hard_to_find]}` : null,
     ]
       .filter(Boolean)
       .join(" ")
@@ -233,6 +240,7 @@ function selectAndOpenAlert(alert, { scrollIntoView = false, triggerSource = "bo
     data_source: alert.data_source ?? "ebird",
     ontario_region: alert.ontario_region,
     rarity_tier: alert.rarity_tier,
+    hard_to_find: alert.hard_to_find ?? "no",
     refind_probability_pct: Math.round((alert.refind_probability ?? 0) * 100),
     has_photo: Boolean(alert.photo_url),
     trigger_source: triggerSource,
@@ -288,7 +296,23 @@ function renderHeaderAndPills() {
       });
       return btn;
     });
-    els.taxonPills.replaceChildren(...taxonNodes);
+    const hardBtn = document.createElement("button");
+    hardBtn.type = "button";
+    hardBtn.className = "taxon-pill hard-pill";
+    hardBtn.setAttribute("aria-pressed", String(state.hardToFindOnly));
+    const hardCount = document.createElement("span");
+    hardCount.className = "pill-count tabular";
+    hardCount.textContent = String(alerts.filter((alert) => alert.hard_to_find).length);
+    hardBtn.append("Hard to find", hardCount);
+    hardBtn.addEventListener("click", () => {
+      state.hardToFindOnly = !state.hardToFindOnly;
+      renderAll();
+      trackEvent("filter_hard_to_find", {
+        enabled: state.hardToFindOnly,
+        result_count: getFilteredAlerts().length,
+      });
+    });
+    els.taxonPills.replaceChildren(...taxonNodes, hardBtn);
   }
 
   const counts = new Map();
@@ -336,6 +360,58 @@ function renderHeaderAndPills() {
     pillNodes.push(makePill(region, region, counts.get(region) ?? 0));
   }
   els.regionPills.replaceChildren(...pillNodes);
+}
+
+function createHardToFindBadge(alert) {
+  const badge = document.createElement("span");
+  badge.className = "hard-badge";
+  badge.textContent = HARD_TO_FIND_LABELS[alert.hard_to_find] ?? "Hard to find";
+  badge.title = "Hard to find";
+  return badge;
+}
+
+/** Pin every hard-to-find sighting above the board. Only the taxon and region filters narrow it. */
+function renderHardToFindStrip() {
+  if (!els.hardStrip || !els.hardList) return;
+  const sightings = sortHardToFind(
+    (state.snapshot?.alerts ?? []).filter(
+      (alert) =>
+        alert.hard_to_find &&
+        (state.selectedTaxon === "ALL" || (alert.taxon_group ?? "birds") === state.selectedTaxon) &&
+        (state.selectedRegion === "ALL" || alert.ontario_region === state.selectedRegion),
+    ),
+  );
+  els.hardStrip.hidden = sightings.length === 0;
+  els.hardList.replaceChildren(
+    ...sightings.map((alert) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "hard-card";
+      btn.dataset.selected = String(state.selectedAlertId === alert.alert_id);
+
+      const name = document.createElement("strong");
+      name.className = "hard-card-name";
+      name.textContent = alert.common_name;
+      const place = document.createElement("span");
+      place.className = "hard-card-place";
+      place.textContent = alert.hotspot_name;
+      const odds = document.createElement("span");
+      odds.className = "hard-card-odds tabular";
+      const line =
+        state.oddsFormat === "american"
+          ? alert.implied_odds
+          : formatProbabilityPct(alert.refind_probability);
+      odds.textContent = `${line} · Seen ${formatRelativeAge(alert.last_seen_at)}`;
+
+      btn.append(createHardToFindBadge(alert), name, place, odds);
+      btn.addEventListener("click", () =>
+        selectAndOpenAlert(alert, { triggerSource: "hard_to_find_strip" }),
+      );
+      li.appendChild(btn);
+      return li;
+    }),
+  );
 }
 
 function renderAnalyticsDeck(filteredAlerts) {
@@ -446,6 +522,7 @@ function createAlertCard(alert, index = 0) {
   article.className = "odds-card";
   article.dataset.alertId = alert.alert_id;
   article.dataset.tier = alert.rarity_tier;
+  article.dataset.hardToFind = String(Boolean(alert.hard_to_find));
   article.dataset.selected = String(state.selectedAlertId === alert.alert_id);
 
   const taxonGroup = alert.taxon_group ?? "birds";
@@ -489,9 +566,16 @@ function createAlertCard(alert, index = 0) {
   const metaLine = document.createElement("p");
   metaLine.className = "species-meta-line tabular";
   const dataSource = alert.data_source ?? "ebird";
-  const parts = [
-    { text: TIER_LABELS[alert.rarity_tier] ?? "Notable", className: "tier-text", tier: alert.rarity_tier },
-  ];
+  const parts = [];
+  if (alert.hard_to_find) parts.push({ node: createHardToFindBadge(alert) });
+  // "Notable" is the everyday tier, so it would only blur what the badge says.
+  if (!alert.hard_to_find || alert.rarity_tier !== "notable") {
+    parts.push({
+      text: TIER_LABELS[alert.rarity_tier] ?? "Notable",
+      className: "tier-text",
+      tier: alert.rarity_tier,
+    });
+  }
   if (dataSource === "ebird+inat") parts.push({ text: "Dual-verified", className: "source-dual-text" });
   if (alert.is_threatened) parts.push({ text: "Threatened", className: "threatened-text" });
   if (alert.is_private_location) {
@@ -514,6 +598,10 @@ function createAlertCard(alert, index = 0) {
       sep.setAttribute("aria-hidden", "true");
       sep.textContent = "·";
       metaLine.appendChild(sep);
+    }
+    if (part.node) {
+      metaLine.appendChild(part.node);
+      return;
     }
     const span = document.createElement("span");
     if (part.className) span.className = part.className;
@@ -649,7 +737,10 @@ function openBriefingDialog(alert) {
   els.briefingTitle.textContent = alert.common_name;
   const taxonLabel = TAXON_LABELS[alert.taxon_group ?? "birds"] ?? "Wildlife";
   const sourceLabel = formatSourceLabel(alert);
-  els.briefingSubtitle.textContent = `${taxonLabel} · ${sourceLabel} · ${alert.hotspot_name} · ${alert.ontario_region}`;
+  const hardLabel = alert.hard_to_find
+    ? `Hard to find: ${HARD_TO_FIND_LABELS[alert.hard_to_find]} · `
+    : "";
+  els.briefingSubtitle.textContent = `${hardLabel}${taxonLabel} · ${sourceLabel} · ${alert.hotspot_name} · ${alert.ontario_region}`;
 
   if (els.briefingMedia && els.briefingPhoto && els.briefingPhotoCaption) {
     if (typeof alert.photo_url === "string" && alert.photo_url.startsWith("https://")) {
@@ -822,6 +913,7 @@ els.viewBtnMap?.addEventListener("click", () => {
 function renderAll() {
   const filtered = getFilteredAlerts();
   renderHeaderAndPills();
+  renderHardToFindStrip();
   renderAnalyticsDeck(filtered);
   renderBoard(filtered);
 }
@@ -906,6 +998,7 @@ els.resetFiltersBtn?.addEventListener("click", () => {
   state.selectedRegion = "ALL";
   state.selectedTier = "ALL";
   state.selectedBand = "ALL";
+  state.hardToFindOnly = false;
   state.searchQuery = "";
   if (els.searchInput) els.searchInput.value = "";
   renderAll();
