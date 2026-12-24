@@ -135,6 +135,9 @@ def merge_wildlife_observations(
                     else eb.external_url
                 ),
                 global_obs_count=max(matches, key=lambda m: m.last_seen_at).global_obs_count,
+                report_times=tuple(
+                    sorted({t for item in all_group for t in item.observed_times()})
+                ),
             )
         )
 
@@ -178,6 +181,7 @@ def union_inat_carry_forward(
                 observer_count=max(new.observer_count, old.observer_count),
                 is_reviewed_valid=new.is_reviewed_valid or old.is_reviewed_valid,
                 is_threatened=new.is_threatened or old.is_threatened,
+                report_times=tuple(sorted({*new.observed_times(), *old.observed_times()})),
             )
         )
 

@@ -258,6 +258,7 @@ class Default(WorkerEntrypoint):
                 "inat_fetched": result.inat_fetched_raw,
                 "cross_merged": result.cross_merged,
                 "duration_ms": result.duration_ms,
+                "grades_error": result.grades_error,
             }
         )
 
@@ -333,6 +334,7 @@ class Default(WorkerEntrypoint):
                     "fallback_briefings": result.fallback_briefings,
                     "cached_briefings": result.cached_briefings,
                     "d1_statements": result.d1_statements,
+                    "grades_error": result.grades_error,
                     "duration_ms": result.duration_ms,
                 }
             )

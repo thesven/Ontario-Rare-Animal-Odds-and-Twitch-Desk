@@ -86,6 +86,10 @@ Each active sighting starts from a rarity-aware base prior (`BASE_REFIND_PRIOR` 
 4. **Weather Context:** High wind gusts or adverse precipitation apply a modest field-detectability penalty.
 5. **Odds Mapping:** Clamped `refind_probability` (`0.05`–`0.95`) converts directly to American odds (e.g. `75%` → `-300`, `40%` → `+150`) and records line movement against prior D1 snapshots.
 
+### Keeping score
+
+Each morning the first run after 6 AM Ontario time copies every active line into the D1 table `odds_grades`. On the following mornings the first report after it is added. Unlike the 14-day line history, these rows are never pruned, so the odds can be graded against what happened. A missing report means nobody reported the animal there again, not that it had left. Raise `SCORING_VERSION` in `src/twitch_desk/config.py` whenever the scoring changes.
+
 ## Quick Start
 
 ### Prerequisites
@@ -148,12 +152,12 @@ Once the Worker exists, Cloudflare can deploy every push to `main`. In the Cloud
 | Setting | Value |
 |---|---|
 | Git branch | `main` |
-| Build command | `python3 scripts/set_cloudflare_ids.py` |
+| Build command | `bash scripts/build.sh` |
 | Deploy command | `uv run pywrangler deploy` |
 | Build variable `BOARD_KV_ID` | ID of the `BOARD_KV` namespace |
 | Build variable `TWITCH_DESK_D1_ID` | ID of the `ontario-twitch-desk-db` database |
 
-The build command fills in the placeholder IDs and stops the build if either is missing. Secrets stay on the Worker and are not needed in the build. Migrations are not applied by a build: run `npx --yes wrangler d1 migrations apply DB --remote -y` before merging a change that adds one.
+The build command runs the test suite, then fills in the placeholder IDs. A failing test or a missing ID stops the build, so nothing is deployed and the live version stays as it was. Secrets stay on the Worker and are not needed in the build. Migrations are not applied by a build: run `npx --yes wrangler d1 migrations apply DB --remote -y` before merging a change that adds one.
 
 </details>
 

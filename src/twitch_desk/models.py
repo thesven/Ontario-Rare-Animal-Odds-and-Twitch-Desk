@@ -168,6 +168,12 @@ class NormalizedObservation:
     photo_attribution: str | None = None
     external_url: str | None = None
     global_obs_count: int | None = None
+    # Every distinct report time, oldest first. Used only to grade past odds.
+    report_times: tuple[str, ...] = ()
+
+    def observed_times(self) -> tuple[str, ...]:
+        """Return every known report time, or the first and last when only those are stored."""
+        return self.report_times or tuple(sorted({self.first_seen_at, self.last_seen_at}))
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize normalized observation into a JSON-compatible dictionary."""

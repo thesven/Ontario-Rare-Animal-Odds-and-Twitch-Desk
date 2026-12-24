@@ -38,6 +38,7 @@ from twitch_desk.ebird import (
     fetch_ontario_notable_observations,
     normalize_ebird_observations,
 )
+from twitch_desk.grades import record_odds_grades
 from twitch_desk.inaturalist import (
     InaturalistIngestResult,
     fetch_ontario_inaturalist_observations,
@@ -74,6 +75,7 @@ class PipelineRunResult:
     inat_carried_forward: int = 0
     inat_capped: int = 0
     estimated_rows_written: int = 0
+    grades_error: str | None = None
 
 
 def _normalize_now_utc(now_utc: datetime | None) -> datetime:
@@ -257,6 +259,13 @@ async def run_ingestion_pipeline(
         await board_kv.put(BOARD_SNAPSHOT_KV_KEY, snapshot.to_json())
         await _publish_shareable_board(board_kv, snapshot)
 
+    # Grading is bookkeeping about past odds, so it runs last and never fails a published board.
+    grades_error: str | None = None
+    try:
+        await record_odds_grades(db, merged_observations, now_utc=now_dt)
+    except Exception as exc:
+        grades_error = str(exc)
+
     duration_ms = max(0, round((time.monotonic() - started) * 1000))
     return PipelineRunResult(
         fetched_raw=ingest_result.raw_count,
@@ -273,6 +282,7 @@ async def run_ingestion_pipeline(
         inat_carried_forward=carried_forward_count,
         inat_capped=inat_capped,
         estimated_rows_written=persist_result.estimated_rows_written,
+        grades_error=grades_error,
     )
 
 

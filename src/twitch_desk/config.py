@@ -38,6 +38,15 @@ BRIEFING_HEADLINE_MAX_CHARS = 280
 BRIEFING_BODY_MAX_CHARS = 500
 SNAPSHOT_RETENTION_DAYS = 14
 
+# Morning odds lines (odds_grades). Hours are Ontario local time: the first run in this window
+# saves the day's lines, and a day with no run in it is left out rather than saved late.
+MORNING_LINE_START_HOUR = 6
+MORNING_LINE_END_HOUR = 9
+# Days a line still accepts reports, which leaves time for checklists uploaded late.
+GRADE_OPEN_DAYS = 4
+# Bump whenever scoring.py changes how odds are calculated, so grades never mix two versions.
+SCORING_VERSION = 1
+
 ONTARIO_REGIONS: tuple[str, ...] = (
     "Greater Toronto Area / York Region",
     "Hamilton & Niagara",
