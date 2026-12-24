@@ -318,6 +318,7 @@ def _aggregate_inat_group(records: Sequence[_ParsedInatRecord]) -> NormalizedObs
         photo_attribution=photo_attribution,
         external_url=latest.external_url,
         global_obs_count=global_obs_count,
+        report_times=tuple(sorted({rec.obs_dt_utc for rec in ordered})),
     )
 
 

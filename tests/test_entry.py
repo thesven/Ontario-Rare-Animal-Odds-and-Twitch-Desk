@@ -230,7 +230,14 @@ async def test_scheduled_handler_runs_full_pipeline_and_writes_d1_and_kv(
             )
         raise AssertionError(f"Unexpected fetch URL: {url}")
 
+    # Grading depends on the time of day, and this handler reads the real clock.
+    graded_runs: list[Any] = []
+
+    async def fake_record_odds_grades(grades_db: Any, *_args: Any, **_kwargs: Any) -> None:
+        graded_runs.append(grades_db)
+
     monkeypatch.setattr(entry, "fetch", fake_worker_fetch)
+    monkeypatch.setattr("twitch_desk.pipeline.record_odds_grades", fake_record_odds_grades)
 
     worker = _make_worker(
         SimpleNamespace(
@@ -251,6 +258,8 @@ async def test_scheduled_handler_runs_full_pipeline_and_writes_d1_and_kv(
     logged = json.loads(capsys.readouterr().out.strip())
     assert logged["event"] == "cron_complete"
     assert logged["openai_calls"] <= 5
+    assert logged["grades_error"] is None
+    assert graded_runs == [db]
     assert db.batch_calls == 1
     assert len(kv.puts) == 1
     assert kv.puts[0][0] == BOARD_SNAPSHOT_KV_KEY
