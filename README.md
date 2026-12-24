@@ -140,6 +140,23 @@ Then open **http://localhost:8787/** in your browser.
 
 </details>
 
+<details>
+<summary><strong>Deploying from <code>main</code> with Cloudflare Workers Builds</strong></summary>
+
+Once the Worker exists, Cloudflare can deploy every push to `main`. In the Cloudflare dashboard, open the Worker, go to **Settings → Builds → Connect**, choose the repository, and set:
+
+| Setting | Value |
+|---|---|
+| Git branch | `main` |
+| Build command | `python3 scripts/set_cloudflare_ids.py` |
+| Deploy command | `uv run pywrangler deploy` |
+| Build variable `BOARD_KV_ID` | ID of the `BOARD_KV` namespace |
+| Build variable `TWITCH_DESK_D1_ID` | ID of the `ontario-twitch-desk-db` database |
+
+The build command fills in the placeholder IDs and stops the build if either is missing. Secrets stay on the Worker and are not needed in the build. Migrations are not applied by a build: run `npx --yes wrangler d1 migrations apply DB --remote -y` before merging a change that adds one.
+
+</details>
+
 ## API Endpoints
 
 | Method | Path | Source | Description |
