@@ -21,6 +21,7 @@ export function sampleSighting(number: number, changes: Partial<Sighting> = {}):
     scientific_name: "Anas exempli",
     taxon_group: "birds",
     rarity_tier: "notable",
+    hard_to_find: null,
     is_threatened: false,
     corridor: CORRIDORS[number % CORRIDORS.length] ?? "",
     county: "Sample County",
@@ -44,6 +45,15 @@ export function sampleSighting(number: number, changes: Partial<Sighting> = {}):
 export const OWL_ID = "0000000000f1";
 export const GENUS_OWL_ID = "0000000000f2-2";
 
+/** The same board as the desk wrote it before it marked hard-to-find animals. */
+export function unmarkedBoard(): Board {
+  const board = sampleBoard();
+  return {
+    ...board,
+    sightings: board.sightings.map(({ hard_to_find: _mark, ...sighting }) => sighting),
+  };
+}
+
 export function sampleBoard(changes: Partial<Board> = {}): Board {
   return {
     schema_version: 1,
@@ -63,7 +73,8 @@ export function sampleBoard(changes: Partial<Board> = {}): Board {
     sightings: [
       ...Array.from({ length: 40 }, (_, index) => sampleSighting(index + 1)),
       sampleSighting(100, {
-        common_name: "Harlequin Duck",
+        common_name: "Slaty-backed Gull",
+        hard_to_find: "stray",
         rarity_tier: "mega",
         refind_percent: 80,
       }),
@@ -74,6 +85,7 @@ export function sampleBoard(changes: Partial<Board> = {}): Board {
       }),
       sampleSighting(102, {
         common_name: "Sample Bat",
+        hard_to_find: "few_records",
         taxon_group: "mammals",
         recent_change: { percentage_points: 0, over_hours: 3 },
       }),
@@ -83,6 +95,7 @@ export function sampleBoard(changes: Partial<Board> = {}): Board {
       sampleSighting(0, {
         id: OWL_ID,
         common_name: "Short-eared Owl",
+        hard_to_find: "owl",
         scientific_name: "Asio flammeus",
         refind_percent: 20,
         corridor: "Hamilton & Niagara",
@@ -91,6 +104,7 @@ export function sampleBoard(changes: Partial<Board> = {}): Board {
       sampleSighting(0, {
         id: GENUS_OWL_ID,
         common_name: "Bubo scandiacus",
+        hard_to_find: "owl",
         scientific_name: "Bubo scandiacus",
         refind_percent: 60,
         place: null,

@@ -9,10 +9,12 @@ It reads one thing: the shareable copy that the desk writes to KV on every run (
 | Tool | What it gives |
 |---|---|
 | `find_animals` | Lines by name, corridor, animal group, rarity or odds, up to 25 at a time |
-| `hard_to_find` | Every owl first, then the rarest tier, then at-risk species |
+| `hard_to_find` | Every owl first, then strays, animals with few records, and winter wanderers |
 | `get_line` | One line in full: odds, trend, reasons, weather, briefing, photo, source link |
 | `what_changed` | New, rising and fading lines from the last day |
 | `about_the_desk` | How the odds work, corridors, sources and terms |
+
+The desk decides what counts as hard to find (`src/twitch_desk/rarity.py`) and marks it in the copy. If the mark is missing, `hard_to_find` lists the owls only and says so.
 
 Every answer carries the board's update time, source credits, terms and a caution that the odds are probably too high.
 

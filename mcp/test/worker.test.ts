@@ -6,7 +6,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { createTestHarness } from "wrangler";
 import { makeKey, saveKeySql } from "../scripts/new-key.ts";
 import { BOARD_KEY } from "../src/board.ts";
-import { GENUS_OWL_ID, OWL_ID, sampleBoard } from "./sample-board.ts";
+import { GENUS_OWL_ID, OWL_ID, sampleBoard, unmarkedBoard } from "./sample-board.ts";
 
 const DAILY_PER_KEY = 100;
 const configPath = new URL("../wrangler.jsonc", import.meta.url);
@@ -282,6 +282,12 @@ for (const protocol of ["2025-11-25", "2026-07-28"] as const) {
       }
       assert.equal(seen.size, sampleBoard().sightings.length);
 
+      const atRisk = await call("find_animals", { at_risk: true });
+      assert.deepEqual(
+        atRisk.data.lines.map((line: { animal: string }) => line.animal),
+        ["Trumpeter Swan"],
+      );
+
       const { data } = await call("find_animals", { corridor: "niagara", min_percent: 15 });
       assert.ok(data.lines.length > 0);
       for (const line of data.lines) {
@@ -309,9 +315,10 @@ for (const protocol of ["2025-11-25", "2026-07-28"] as const) {
         GENUS_OWL_ID,
         OWL_ID,
       ]);
-      assert.deepEqual(data.lines[0].hard_to_find_because, ["owl"]);
+      assert.equal(data.lines[0].hard_to_find, "owl");
+      assert.equal(data.partial_list_warning, undefined);
       assert.equal(data.matching_lines, 4);
-      assert.equal((await call("hard_to_find", { only: "owls" })).data.matching_lines, 2);
+      assert.equal((await call("hard_to_find", { only: "owl" })).data.matching_lines, 2);
     });
 
     test("get_line shows the detail, and an old id explains itself", async () => {
@@ -343,6 +350,20 @@ describe("board problems", () => {
     method: "tools/call",
     params: { name: "about_the_desk", arguments: {} },
   };
+  test("a board without the desk's hard-to-find mark still lists its owls", async () => {
+    const { server, env, mcp } = await start(unmarkedBoard());
+    try {
+      const hardToFind = { ...callAbout, params: { name: "hard_to_find", arguments: {} } };
+      const response = await post(server, mcp, bearer(await addKey(env)), hardToFind);
+      const text = await response.text();
+      assert.match(text, /partial_list_warning/);
+      assert.match(text, /Short-eared Owl/);
+      assert.match(text, /"owls_on_the_board":2/);
+    } finally {
+      await server.close();
+    }
+  });
+
   for (const [name, board, expected] of [
     ["missing", null, /isn't available/],
     ["in an unknown layout", sampleBoard({ schema_version: 2 }), /isn't available/],

@@ -18,7 +18,9 @@ export const NOTABLE_MOVE = 5;
 
 export type AnimalGroup = "birds" | "mammals" | "amphibians" | "insects";
 export type RarityTier = "mega" | "notable" | "irruptive";
-export type HardToFindReason = "owl" | "rarest tier" | "at-risk species";
+/** The desk's own reasons, in the order its page shows them (`src/twitch_desk/rarity.py`). */
+export const HARD_TO_FIND_REASONS = ["owl", "stray", "few_records", "winter_wanderer"] as const;
+export type HardToFindReason = (typeof HARD_TO_FIND_REASONS)[number];
 export type ChangeKind = "new" | "rising" | "fading";
 
 export interface Sighting {
@@ -27,6 +29,8 @@ export interface Sighting {
   scientific_name: string;
   taxon_group: AnimalGroup;
   rarity_tier: RarityTier;
+  /** Missing from copies written before the desk began marking these animals. */
+  hard_to_find?: HardToFindReason | null;
   is_threatened: boolean;
   corridor: string;
   county: string | null;
@@ -77,25 +81,22 @@ export function isOld(board: Board, now = Date.now()): boolean {
   return now - Date.parse(board.generated_at) > OLD_DATA_MS;
 }
 
-// iNaturalist sometimes has no common name, so owls are also recognized by genus.
-const OWL_NAME = /\bowl(et)?\b/i;
-const OWL_GENUS =
-  /^(Aegolius|Asio|Athene|Bubo|Glaucidium|Megascops|Psiloscops|Strix|Surnia|Tyto)\b/;
+const OWL_GENUS = /^(Aegolius|Asio|Athene|Bubo|Megascops|Strix|Surnia|Tyto)\b/i;
 
-export function isOwl(sighting: Sighting): boolean {
-  return (
-    sighting.taxon_group === "birds" &&
-    (OWL_NAME.test(sighting.common_name) || OWL_GENUS.test(sighting.scientific_name))
-  );
+/**
+ * Say why the desk counts an animal as hard to find, or return null when it doesn't.
+ *
+ * The desk decides, so its page and this server agree. A copy without the desk's mark still
+ * shows its owls, which are never left out.
+ */
+export function hardToFindReason(sighting: Sighting): HardToFindReason | null {
+  if (sighting.hard_to_find !== undefined) return sighting.hard_to_find;
+  return OWL_GENUS.test(sighting.scientific_name) ? "owl" : null;
 }
 
-/** Say why an animal counts as hard to find. An empty list means that it doesn't. */
-export function hardToFindReasons(sighting: Sighting): HardToFindReason[] {
-  const reasons: HardToFindReason[] = [];
-  if (isOwl(sighting)) reasons.push("owl");
-  if (sighting.rarity_tier === "mega") reasons.push("rarest tier");
-  if (sighting.is_threatened) reasons.push("at-risk species");
-  return reasons;
+/** Whether the desk has marked this copy's hard-to-find animals. */
+export function hasHardToFindMarks(board: Board): boolean {
+  return board.sightings.every((sighting) => sighting.hard_to_find !== undefined);
 }
 
 /** Say how a line changed in the last day, or return null when it held steady. */
@@ -112,16 +113,15 @@ export function changeKind(sighting: Sighting): ChangeKind | null {
 const byBestOdds = (a: Sighting, b: Sighting) => b.refind_percent - a.refind_percent;
 
 function hardToFindRank(sighting: Sighting): number {
-  return (
-    (isOwl(sighting) ? 4 : 0) +
-    (sighting.rarity_tier === "mega" ? 2 : 0) +
-    (sighting.is_threatened ? 1 : 0)
-  );
+  const reason = hardToFindReason(sighting);
+  if (reason === null) return HARD_TO_FIND_REASONS.length + 1;
+  const rank = HARD_TO_FIND_REASONS.indexOf(reason);
+  return rank === -1 ? HARD_TO_FIND_REASONS.length : rank;
 }
 
-/** Owls first, then the rarest tier, then at-risk species; best odds first within each. */
+/** Owls first, then the other reasons in the desk's order; best odds first within each. */
 export const byHardestToFind = (a: Sighting, b: Sighting) =>
-  hardToFindRank(b) - hardToFindRank(a) || byBestOdds(a, b);
+  hardToFindRank(a) - hardToFindRank(b) || byBestOdds(a, b);
 
 const FRESHNESS = ["within 2 hours", "within 6 hours", "within 18 hours", "within 36 hours"];
 
@@ -169,14 +169,15 @@ export function matchCorridors(corridors: string[], wanted: string): string[] {
 
 /** The fields shown when several lines are listed together. */
 export function summarize(sighting: Sighting) {
-  const reasons = hardToFindReasons(sighting);
+  const reason = hardToFindReason(sighting);
   return {
     id: sighting.id,
     animal: sighting.common_name,
     scientific_name: sighting.scientific_name,
     animal_group: sighting.taxon_group,
     rarity: sighting.rarity_tier,
-    ...(reasons.length > 0 && { hard_to_find_because: reasons }),
+    ...(reason !== null && { hard_to_find: reason }),
+    ...(sighting.is_threatened && { at_risk: true }),
     refind_percent: sighting.refind_percent,
     american_odds: sighting.american_odds,
     change: sighting.recent_change,

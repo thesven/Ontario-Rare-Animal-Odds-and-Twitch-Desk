@@ -6,14 +6,15 @@ import {
   type Board,
   BoardUnavailableError,
   type ChangeKind,
+  HARD_TO_FIND_REASONS,
   NOTABLE_MOVE,
   SORTS,
   type Sighting,
   byHardestToFind,
   changeKind,
-  hardToFindReasons,
+  hardToFindReason,
+  hasHardToFindMarks,
   isOld,
-  isOwl,
   loadBoard,
   matchCorridors,
   nameMatches,
@@ -62,6 +63,9 @@ const offsetInput = z
   .max(10_000)
   .default(0)
   .describe("How many matching lines to skip. Use next_offset from the last answer to see more.");
+
+const isHardToFind = (sighting: Sighting) => hardToFindReason(sighting) !== null;
+const isOwl = (sighting: Sighting) => hardToFindReason(sighting) === "owl";
 
 /** A mistake in the request that the caller can fix, such as an unknown corridor. */
 class InputProblem extends Error {}
@@ -160,6 +164,10 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
             "mega is the rarest; irruptive animals arrive in numbers only in some winters; notable is everything else.",
           )
           .optional(),
+        at_risk: z
+          .boolean()
+          .describe("true shows only species that a source lists as threatened.")
+          .optional(),
         min_percent: z
           .number()
           .min(0)
@@ -187,6 +195,7 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
             (input.name === undefined || nameMatches(sighting, input.name)) &&
             (input.animal_group === undefined || sighting.taxon_group === input.animal_group) &&
             (input.rarity === undefined || sighting.rarity_tier === input.rarity) &&
+            (input.at_risk === undefined || sighting.is_threatened === input.at_risk) &&
             sighting.refind_percent >= (input.min_percent ?? 0) &&
             sighting.refind_percent <= (input.max_percent ?? 100),
         );
@@ -199,10 +208,10 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
     {
       title: "Hard to find",
       description:
-        "List the hardest animals to find on the Ontario board: every owl first, then the rarest tier, then at-risk species. Each line says why it is on the list.",
+        "List the hardest animals to find on the Ontario board: every owl first, then rare strays, animals with few records, and winter wanderers. Each line says why it is on the list.",
       inputSchema: z.object({
         only: z
-          .enum(["owls", "rarest", "at_risk"])
+          .enum(HARD_TO_FIND_REASONS)
           .describe("Show one kind only. Leave it out to see them all.")
           .optional(),
         corridor: corridorInput,
@@ -215,17 +224,18 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
     async (input) =>
       withBoard((board) => {
         const here = inCorridor(board, input.corridor);
-        const hard = board.sightings.filter((sighting) => hardToFindReasons(sighting).length > 0);
-        const found = hard.filter(
+        const found = board.sightings.filter(
           (sighting) =>
+            isHardToFind(sighting) &&
             here(sighting) &&
             (input.animal_group === undefined || sighting.taxon_group === input.animal_group) &&
-            (input.only === undefined ||
-              (input.only === "owls" && isOwl(sighting)) ||
-              (input.only === "rarest" && sighting.rarity_tier === "mega") ||
-              (input.only === "at_risk" && sighting.is_threatened)),
+            (input.only === undefined || hardToFindReason(sighting) === input.only),
         );
         return {
+          ...(!hasHardToFindMarks(board) && {
+            partial_list_warning:
+              "This copy of the board marks no hard-to-find animals, so only its owls are listed.",
+          }),
           owls_on_the_board: board.sightings.filter(isOwl).length,
           ...page(found.sort(byHardestToFind), input.limit, input.offset),
         };
@@ -332,8 +342,10 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
           american_odds:
             "The same estimate in betting style: -300 means about 75%, +150 means about 40%. No bets are taken.",
           rarity: "mega is the rarest tier, then irruptive (some winters only), then notable.",
-          hard_to_find_because:
-            "Owls, the rarest tier, and species marked as at risk by the desk's sources.",
+          hard_to_find:
+            "owl, stray (only wanders into Ontario), few_records (little reported anywhere in the world) or winter_wanderer (comes south only some winters).",
+          at_risk:
+            "A source lists the species as threatened. That alone doesn't make it hard to find.",
           change:
             "The move in percentage points over about a day, or since the line first appeared.",
           place: "Null when the only source is an iNaturalist observer's own wording.",
@@ -342,7 +354,7 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
         on_the_board_now: {
           lines: board.sightings.length,
           owls: board.sightings.filter(isOwl).length,
-          hard_to_find: board.sightings.filter((line) => hardToFindReasons(line).length > 0).length,
+          hard_to_find: board.sightings.filter(isHardToFind).length,
         },
         corridors: board.corridors,
         animal_groups: board.taxon_groups,

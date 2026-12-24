@@ -1,36 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  type Board,
   byHardestToFind,
   changeKind,
-  hardToFindReasons,
+  hardToFindReason,
+  hasHardToFindMarks,
   isOld,
-  isOwl,
   matchCorridors,
   nameMatches,
   sortChanges,
 } from "../src/board.ts";
-import { CORRIDORS, sampleBoard, sampleSighting } from "./sample-board.ts";
+import { CORRIDORS, sampleBoard, sampleSighting, unmarkedBoard } from "./sample-board.ts";
 
-test("owls are recognized by name or genus, and moths named after owls are not", () => {
-  const owls = sampleBoard().sightings.filter(isOwl);
-  assert.deepEqual(
-    owls.map((owl) => owl.common_name),
-    ["Short-eared Owl", "Bubo scandiacus"],
-  );
-});
-
-test("owls come first, then the rarest tier, then at-risk species", () => {
-  const names = sampleBoard()
-    .sightings.filter((sighting) => hardToFindReasons(sighting).length > 0)
+const hardestFirst = (board: Board) =>
+  board.sightings
+    .filter((sighting) => hardToFindReason(sighting) !== null)
     .sort(byHardestToFind)
     .map((sighting) => sighting.common_name);
-  assert.deepEqual(names, [
+
+test("the desk's mark decides, with owls first and then its order of reasons", () => {
+  assert.deepEqual(hardestFirst(sampleBoard()), [
     "Bubo scandiacus",
     "Short-eared Owl",
-    "Harlequin Duck",
-    "Trumpeter Swan",
+    "Slaty-backed Gull",
+    "Sample Bat",
   ]);
+  const unmarkedByDesk = sampleSighting(1, { rarity_tier: "mega", is_threatened: true });
+  assert.equal(hardToFindReason(unmarkedByDesk), null);
+});
+
+test("without the desk's mark every owl still shows, and moths named after owls don't", () => {
+  assert.equal(hasHardToFindMarks(sampleBoard()), true);
+  assert.equal(hasHardToFindMarks(unmarkedBoard()), false);
+  assert.deepEqual(hardestFirst(unmarkedBoard()), ["Bubo scandiacus", "Short-eared Owl"]);
 });
 
 test("a line younger than a day is new, and small moves are not changes", () => {
