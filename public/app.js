@@ -10,6 +10,7 @@ import {
   renderTierBreakdownCard,
   renderWeatherTelemetryViz,
 } from "/charts.js";
+import { lightOutlook, loadForecast } from "/forecast.js";
 import { compassName, describeWindow, goodLightLine, goodLightWindows } from "/light.js";
 import { HARD_TO_FIND_LABELS, sortHardToFind } from "/rarity.js";
 import { createOntarioMapController } from "/map.js";
@@ -125,6 +126,7 @@ const els = {
   briefingRationale: document.getElementById("briefing-rationale"),
   briefingLightList: document.getElementById("briefing-light-list"),
   briefingLight: document.getElementById("briefing-light"),
+  briefingLightStatus: document.getElementById("briefing-light-status"),
   briefingWeatherViz: document.getElementById("briefing-weather-viz"),
   briefingWeatherSummary: document.getElementById("briefing-weather-summary"),
   briefingWeatherNotes: document.getElementById("briefing-weather-notes"),
@@ -383,8 +385,32 @@ function createLightLine(alert, className) {
   return line;
 }
 
-/** List the next four windows, with where to stand so the sun is behind the visitor. */
+const FORECAST_STATUS_TEXT = {
+  loading: "Checking the cloud forecast...",
+  failed: "The cloud forecast didn't load, so these are sun times only.",
+  ready: "",
+};
+
+/** The open briefing's forecast: `status` is a key above, `hours` is set once it is ready. */
+let briefingForecast = { status: "loading", hours: null };
+
+/** Ask for the forecast, and show it if the same briefing is still open when it arrives. */
+async function requestBriefingForecast(alert) {
+  if (!Number.isFinite(alert.lat) || !Number.isFinite(alert.lng)) return;
+  const request = { status: "loading", hours: null };
+  briefingForecast = request;
+  try {
+    request.hours = await loadForecast(alert.lat, alert.lng);
+    request.status = "ready";
+  } catch {
+    request.status = "failed";
+  }
+  if (briefingForecast === request && els.dialog.open) renderBriefingLight(alert);
+}
+
+/** List the next four windows, with where to stand and, once it has loaded, the forecast. */
 function renderBriefingLight(alert) {
+  const { status, hours } = briefingForecast;
   const nowMs = Date.now();
   const windows = goodLightWindows(alert.lat, alert.lng, nowMs);
   els.briefingLight.hidden = windows.length === 0;
@@ -399,10 +425,25 @@ function renderBriefingLight(alert) {
       const where = document.createElement("span");
       where.className = "light-window-where";
       where.textContent = `Sun in the ${side}. It's behind you if you stand ${side} of the animal.`;
-      item.append(when, where);
+      item.append(when);
+      const outlook = hours ? lightOutlook(hours, light) : null;
+      if (outlook) {
+        const forecast = document.createElement("span");
+        forecast.className = "light-forecast tabular";
+        const label = document.createElement("strong");
+        label.dataset.light = outlook.rating;
+        label.textContent = outlook.label;
+        forecast.append(label, `. ${outlook.detail}.`);
+        item.append(forecast);
+      }
+      item.append(where);
       return item;
     }),
   );
+  const statusText = FORECAST_STATUS_TEXT[status];
+  if (els.briefingLightStatus.textContent !== statusText) {
+    els.briefingLightStatus.textContent = statusText;
+  }
 }
 
 /** Bring every light line up to date without redrawing the board. */
@@ -861,6 +902,7 @@ function openBriefingDialog(alert) {
   renderBriefingHistoryChart(els.briefingHistoryChart, alert);
   renderProbabilityWaterfall(els.briefingWaterfall, alert);
   renderWeatherTelemetryViz(els.briefingWeatherViz, alert.weather ?? null);
+  requestBriefingForecast(alert);
   renderBriefingLight(alert);
 }
 
