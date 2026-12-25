@@ -36,15 +36,26 @@ test("without the desk's mark every owl still shows, and moths named after owls 
   assert.deepEqual(hardestFirst(unmarkedBoard()), ["Bubo scandiacus", "Short-eared Owl"]);
 });
 
-test("a line younger than a day is new, and small moves are not changes", () => {
-  const withChange = (percentage_points: number, over_hours: number) =>
-    changeKind(sampleSighting(1, { recent_change: { percentage_points, over_hours } }));
-  assert.equal(changeKind(sampleSighting(1, { recent_change: null })), "new");
-  assert.equal(withChange(-30, 23), "new");
+test("the desk's mark says what is new, and small moves are not changes", () => {
+  const withChange = (percentage_points: number, over_hours: number, is_new = false) =>
+    changeKind(sampleSighting(1, { is_new, recent_change: { percentage_points, over_hours } }));
+  assert.equal(withChange(-30, 23, true), "new");
   assert.equal(withChange(5, 24), "rising");
   assert.equal(withChange(-5, 24), "fading");
   assert.equal(withChange(4, 24), null);
   assert.equal(withChange(-4, 24), null);
+});
+
+test("a short price history doesn't make an older line new", () => {
+  const recent_change = { percentage_points: -14, over_hours: 13 };
+  assert.equal(changeKind(sampleSighting(1, { recent_change })), "fading");
+  assert.equal(changeKind(sampleSighting(1, { recent_change: null })), null);
+});
+
+test("without the desk's mark only lines from the latest update are new", () => {
+  const unmarked = { is_new: undefined, recent_change: { percentage_points: 0, over_hours: 3 } };
+  assert.equal(changeKind(sampleSighting(1, unmarked)), null);
+  assert.equal(changeKind(sampleSighting(1, { ...unmarked, trend: "new" })), "new");
 });
 
 test("the largest move comes first", () => {

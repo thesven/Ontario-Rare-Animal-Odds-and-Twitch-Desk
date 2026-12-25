@@ -176,6 +176,12 @@ def _recent_change(alert: BoardAlert, *, now: datetime) -> dict[str, int] | None
     }
 
 
+def _is_new(alert: BoardAlert, *, now: datetime) -> bool:
+    """Say whether the sighting joined the board within the last day."""
+    since = alert.on_board_since
+    return since is not None and _parse_utc(since) > now - timedelta(hours=24)
+
+
 def _reason(factor: ScoringFactor) -> dict[str, str] | None:
     """Describe one scoring factor, or return None for a label this copy does not know."""
     if _RECENCY_LABEL.fullmatch(factor.label):
@@ -240,6 +246,7 @@ def _shareable_sighting(alert: BoardAlert, *, public_id: str, now: datetime) -> 
         "refind_percent": round(alert.refind_probability * 100),
         "american_odds": alert.implied_odds,
         "trend": alert.trend_direction,
+        "is_new": _is_new(alert, now=now),
         "recent_change": _recent_change(alert, now=now),
         "last_reported": _freshness(alert, now=now),
         "reasons": [

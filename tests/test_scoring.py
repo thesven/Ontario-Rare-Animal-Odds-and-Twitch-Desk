@@ -349,3 +349,16 @@ def test_multi_taxa_verification_and_weather_scoring() -> None:
         f.label == "Below-freezing ectotherm penalty" and f.impact == -0.10
         for f in res_ins.alert.scoring_factors
     )
+
+
+def test_a_sighting_keeps_the_time_it_joined_the_board() -> None:
+    now = datetime(2026, 12, 3, 16, 0, tzinfo=UTC)
+    first = score_alert(_make_obs(), now_utc=now).alert
+    assert first is not None
+    assert first.on_board_since == "2026-12-03T16:00:00+00:00"
+
+    since = "2026-12-01T09:00:00+00:00"
+    previous = PreviousAlertState(refind_probability=0.5, on_board_since=since)
+    later = score_alert(_make_obs(), now_utc=now, previous=previous).alert
+    assert later is not None
+    assert later.on_board_since == since

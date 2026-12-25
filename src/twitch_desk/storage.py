@@ -68,7 +68,12 @@ SELECT
     b.probability_at_generation,
     b.model_name,
     b.generated_at,
-    b.is_fallback
+    b.is_fallback,
+    (
+        SELECT MIN(q.recorded_at)
+        FROM probability_snapshots AS q
+        WHERE q.alert_id = s.alert_id
+    ) AS on_board_since
 FROM sightings_alerts AS s
 LEFT JOIN ai_briefings AS b
     ON b.alert_id = s.alert_id
@@ -451,6 +456,7 @@ async def load_previous_alert_states(
             briefing_generated_at=generated_at,
             probability_history=tuple(history_by_alert.get(alert_id, ())),
             cached_briefing=cached_briefing,
+            on_board_since=_optional_str(row.get("on_board_since")),
         )
 
     return PreviousRunState(
