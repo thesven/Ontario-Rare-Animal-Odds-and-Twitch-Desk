@@ -53,6 +53,7 @@ APPROVED_FIELDS = frozenset(
         "sightings[].refind_percent",
         "sightings[].american_odds",
         "sightings[].trend",
+        "sightings[].is_new",
         "sightings[].recent_change.percentage_points",
         "sightings[].recent_change.over_hours",
         "sightings[].last_reported",
@@ -108,6 +109,7 @@ def _alert(**overrides: Any) -> BoardAlert:
         "is_private_location": False,
         "rarity_tier": "irruptive",
         "hard_to_find": "owl",
+        "on_board_since": "2026-12-23T12:05:00+00:00",
         "first_seen_at": "2026-12-23T11:17:00+00:00",
         "last_seen_at": "2026-12-24T16:43:00+00:00",
         "confirmation_count": 37,
@@ -332,6 +334,22 @@ def test_recent_change_covers_a_day_or_the_history_the_desk_has() -> None:
     assert _sighting(_alert(probability_history=()))["recent_change"] is None
 
 
+@pytest.mark.parametrize(
+    ("since", "is_new"),
+    [
+        ("2026-12-24T18:00:00+00:00", True),
+        ("2026-12-23T18:00:01+00:00", True),
+        ("2026-12-23T18:00:00+00:00", False),
+        (None, False),
+    ],
+)
+def test_only_sightings_that_joined_within_a_day_are_new(since: str | None, is_new: bool) -> None:
+    # The kept price history is short on purpose: it must not make an older line look new.
+    recent_prices = (ProbabilityPoint("2026-12-24T08:00:00+00:00", 0.9),)
+    alert = _alert(on_board_since=since, probability_history=recent_prices)
+    assert _sighting(alert)["is_new"] is is_new
+
+
 def test_board_alert_fields_are_all_accounted_for() -> None:
     """A new BoardAlert field needs a decision: share it, or list it here as withheld."""
     withheld = {
@@ -361,6 +379,7 @@ def test_board_alert_fields_are_all_accounted_for() -> None:
         "implied_odds",
         "trend_direction",
         "probability_history",
+        "on_board_since",
         "scoring_factors",
         "weather",
         "briefing",

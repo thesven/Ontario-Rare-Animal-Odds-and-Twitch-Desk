@@ -40,6 +40,9 @@ class PreviousAlertState:
     briefing_generated_at: str | None = None
     probability_history: tuple[ProbabilityPoint, ...] = ()
     cached_briefing: FieldBriefing | None = None
+    # Time of the oldest stored price. ``probability_history`` can't show it, because it holds
+    # only the newest few points.
+    on_board_since: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,6 +371,7 @@ def score_alert(
         photo_attribution=observation.photo_attribution,
         external_url=observation.external_url,
         hard_to_find=hard_to_find_reason(observation),
+        on_board_since=now_iso if previous is None else previous.on_board_since,
         is_reviewed_valid=observation.is_reviewed_valid,
         global_obs_count=observation.global_obs_count,
     )

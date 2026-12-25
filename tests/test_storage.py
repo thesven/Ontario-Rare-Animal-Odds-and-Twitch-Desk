@@ -379,6 +379,8 @@ async def test_load_returns_newest_history_points_oldest_first_for_loaded_alerts
         "2026-12-03T05:00:00+00:00",
     ]
     assert [point.refind_probability for point in history] == [0.3, 0.4, 0.5]
+    # The oldest price is known even though the history above no longer holds it.
+    assert previous.states["live:L1"].on_board_since == "2026-12-03T00:00:00+00:00"
 
 
 def _query_plan(db: SqliteD1Database, sql: str, params: tuple[Any, ...]) -> list[str]:
@@ -393,6 +395,15 @@ def test_history_load_walks_the_alert_time_index_instead_of_scanning_snapshots()
     assert any("idx_probability_snapshots_alert_time" in step for step in plan)
     assert not any(step.startswith("SCAN p") or step.startswith("SCAN q") for step in plan)
     assert not any("TEMP B-TREE" in step for step in plan)
+
+
+def test_oldest_price_lookup_uses_the_alert_time_index() -> None:
+    from twitch_desk.storage import _LOAD_ALERTS_AND_BRIEFINGS_SQL
+
+    plan = _query_plan(db=SqliteD1Database(), sql=_LOAD_ALERTS_AND_BRIEFINGS_SQL, params=("",))
+
+    assert any("SEARCH q USING COVERING INDEX" in step for step in plan)
+    assert not any(step.startswith("SCAN q") for step in plan)
 
 
 def test_snapshot_retention_prune_uses_the_recorded_at_index() -> None:

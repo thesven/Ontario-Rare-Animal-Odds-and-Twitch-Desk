@@ -347,7 +347,7 @@ export function createServer(kv: KVNamespace, deskUrl: string): McpServer {
           at_risk:
             "A source lists the species as threatened. That alone doesn't make it hard to find.",
           change:
-            "The move in percentage points over about a day, or since the line first appeared.",
+            "The move in percentage points over about a day, or over the hours given when the desk keeps no older price.",
           place: "Null when the only source is an iNaturalist observer's own wording.",
           private_location: "On private or restricted land. Get permission before going.",
         },

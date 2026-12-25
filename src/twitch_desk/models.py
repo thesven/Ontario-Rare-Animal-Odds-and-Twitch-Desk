@@ -242,6 +242,8 @@ class BoardAlert:
     external_url: str | None = None
     # Why the animal counts as hard to find, or None. Worked out on every run, not stored.
     hard_to_find: HardToFindReason | None = None
+    # When the desk first priced this sighting, if known. Not part of the public board JSON.
+    on_board_since: str | None = None
     # Persisted to D1 so carried-forward iNat alerts can be rebuilt and ranked; not part
     # of the public board JSON.
     is_reviewed_valid: bool = False

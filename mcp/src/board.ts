@@ -39,6 +39,8 @@ export interface Sighting {
   refind_percent: number;
   american_odds: string;
   trend: "new" | "rising" | "fading" | "steady";
+  /** Whether the line joined the board within a day. Missing from copies made before it existed. */
+  is_new?: boolean;
   recent_change: { percentage_points: number; over_hours: number } | null;
   last_reported: string;
   reasons: { reason: string; effect: string }[];
@@ -99,14 +101,17 @@ export function hasHardToFindMarks(board: Board): boolean {
   return board.sightings.every((sighting) => sighting.hard_to_find !== undefined);
 }
 
-/** Say how a line changed in the last day, or return null when it held steady. */
+/**
+ * Say how a line changed in the last day, or return null when it held steady.
+ *
+ * A short `recent_change` doesn't show that a line is new: the desk keeps only a line's newest
+ * prices, so a busy line's oldest kept price can be hours old.
+ */
 export function changeKind(sighting: Sighting): ChangeKind | null {
-  const change = sighting.recent_change;
-  // The desk reports a change over less than 24 hours only when it has no older price, which
-  // means the line joined the board within the day.
-  if (change === null || change.over_hours < 24) return "new";
-  if (change.percentage_points >= NOTABLE_MOVE) return "rising";
-  if (change.percentage_points <= -NOTABLE_MOVE) return "fading";
+  if (sighting.is_new ?? sighting.trend === "new") return "new";
+  const points = sighting.recent_change?.percentage_points ?? 0;
+  if (points >= NOTABLE_MOVE) return "rising";
+  if (points <= -NOTABLE_MOVE) return "fading";
   return null;
 }
 
