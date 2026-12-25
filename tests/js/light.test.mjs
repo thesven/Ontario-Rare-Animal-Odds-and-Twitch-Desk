@@ -116,7 +116,7 @@ test("later days are named by weekday", () => {
   const days = goodLightWindows(LINDSAY.lat, LINDSAY.lng, now).map(
     (light) => describeWindow(light, LINDSAY.lng, now).day,
   );
-  assert.deepEqual(days, ["tomorrow", "tomorrow", "Sun", "Sun"]);
+  assert.deepEqual(days, ["tomorrow", "tomorrow", "Sunday", "Sunday"]);
 });
 
 test("a sighting without a position, or a sun that never fits, gives no line", () => {

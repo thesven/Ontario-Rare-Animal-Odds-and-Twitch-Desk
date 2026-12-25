@@ -109,7 +109,7 @@ function localClock(timeMs, timeZone) {
   if (!format) {
     format = new Intl.DateTimeFormat("en-US", {
       timeZone,
-      weekday: "short",
+      weekday: "long",
       year: "numeric",
       month: "numeric",
       day: "numeric",
