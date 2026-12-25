@@ -2013,6 +2013,23 @@
     color: var(--text-secondary);
   }
 
+  .light-forecast {
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+  }
+
+  .light-forecast [data-light="warm"] {
+    color: var(--accent-gold-bright);
+  }
+
+  .light-forecast [data-light="poor"] {
+    color: var(--text-muted);
+  }
+
+  .light-note:empty {
+    display: none;
+  }
+
   .briefing-block .light-note {
     font-size: var(--text-sm);
     color: var(--text-muted);

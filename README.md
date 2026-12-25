@@ -35,7 +35,7 @@
 
 For wildlife photographers and birders, seeing a dot on a map is only half the story. You still have to guess whether an animal was seen 20 minutes ago or 2 days ago, whether multiple observers confirmed it, and whether local wind or weather makes a trip worthwhile.
 
-**Ontario Wildlife & Rare Bird Odds Desk** pulls notable bird reports from **eBird** and photo-backed wildlife sightings across four taxa (**Birds**, **Mammals**, **Amphibians**, **Insects**) from **iNaturalist**, enriches them with **Open-Meteo** weather telemetry, and prices every sighting into an intuitive **refind probability (`%`) and American odds line**—all served from Cloudflare's edge with **zero** upstream API, database, or LLM calls per visitor page load.
+**Ontario Wildlife & Rare Bird Odds Desk** pulls notable bird reports from **eBird** and photo-backed wildlife sightings across four taxa (**Birds**, **Mammals**, **Amphibians**, **Insects**) from **iNaturalist**, enriches them with **Open-Meteo** weather telemetry, and prices every sighting into an intuitive **refind probability (`%`) and American odds line**—all served from Cloudflare's edge with **zero** upstream API, database, or LLM calls per visitor page load. Opening a briefing asks Open-Meteo for a light forecast from the visitor's own browser.
 
 ## Screenshots
 
@@ -99,9 +99,19 @@ Insects are left out of the last rule, because many have few records only becaus
 
 ### Good light for photos
 
-Every sighting shows its next good light: the times when the sun is up but less than 6 degrees above the horizon. The briefing lists the next four, with where to stand so the sun is behind you, and an arrow on the map points from the selected sighting toward the sun. It is worked out in the visitor's browser (`public/light.js`) from the sighting's position, so it adds no request and no work for the cron runs.
+Every sighting shows its next good light: the times when the sun is up but less than 6 degrees above the horizon. The briefing lists the next four, with where to stand so the sun is behind you, and an arrow on the map points from the selected sighting toward the sun. It is worked out in the visitor's browser (`public/light.js`) from the sighting's position, so it adds no work for the cron runs.
 
-Times are in the sighting's own clock time. Ontario west of 90° W has kept UTC-5 all year since November 1, 2026 ([O. Reg. 333/26](https://www.ontario.ca/laws/regulation/r26333)), so in summer those times are an hour behind Toronto and are marked "local time". The desk can't know about cloud, trees or buildings here, so it says where the sun is and doesn't promise a photo.
+Times are in the sighting's own clock time. Ontario west of 90° W has kept UTC-5 all year since November 1, 2026 ([O. Reg. 333/26](https://www.ontario.ca/laws/regulation/r26333)), so in summer those times are an hour behind Toronto and are marked "local time". The desk can't know about trees or buildings, so it says where the sun is and doesn't promise a photo.
+
+Opening a briefing also asks [Open-Meteo](https://open-meteo.com/) for the next three days of cloud, rain and wind there (`public/forecast.js`), and rates each time:
+
+| Light | When |
+|---|---|
+| **Poor** | Rain or snow of 0.1 mm or more in an hour, or low or middle cloud over 85% of the sky |
+| **Soft** | Low or middle cloud over 40% of the sky, or high cloud over 80% |
+| **Warm** | Anything clearer |
+
+The request goes from the visitor's browser, with the position rounded to 0.1 degrees, and is kept for half an hour. Nothing is asked while someone only looks at the board. If it fails, the briefing says so and still shows the sun times. The free service is for non-commercial use.
 
 ### Keeping score
 
