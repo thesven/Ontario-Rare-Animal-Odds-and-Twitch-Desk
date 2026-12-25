@@ -30,6 +30,7 @@ Run these yourself; don't ask the user to.
 - `public/`: Single-page web frontend served by Cloudflare Workers Static Assets
 - `migrations/`: D1 SQLite schema migrations
 - `tests/`: `pytest` unit and Worker handler tests mirroring `src/`
+- `tests/js/`: Node tests for browser modules in `public/`. `tests/test_light.py` runs them, so `uv run pytest` covers them and needs Node on the path
 - `docs/PRD.md`, `docs/STORIES.md`: Product Requirements Document and ordered V1 implementation stories
 - `mcp/`: Separate TypeScript Worker, the read-only MCP server over the shareable board copy. It has its own `package.json`, `wrangler.jsonc`, migrations, tests and `README.md`; run `npm ci && npm run check` there
 - `.agents/`, `.codex/`, `.claude/`: Shared hooks, skills, guardrails, and MCP configs for Antigravity, OpenAI Codex, and Claude Code (`CLAUDE.md` imports `AGENTS.md`)

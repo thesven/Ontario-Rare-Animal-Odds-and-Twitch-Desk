@@ -97,6 +97,12 @@ Owls and other hard-to-find animals are pinned above the board, badged in the li
 
 Insects are left out of the last rule, because many have few records only because few people can identify them. Being popular or threatened doesn't count by itself. None of this changes the odds, so a pinned owl can still be a long shot.
 
+### Good light for photos
+
+Every sighting shows its next good light: the times when the sun is up but less than 6 degrees above the horizon. The briefing lists the next four, with where to stand so the sun is behind you, and an arrow on the map points from the selected sighting toward the sun. It is worked out in the visitor's browser (`public/light.js`) from the sighting's position, so it adds no request and no work for the cron runs.
+
+Times are in the sighting's own clock time. Ontario west of 90° W has kept UTC-5 all year since November 1, 2026 ([O. Reg. 333/26](https://www.ontario.ca/laws/regulation/r26333)), so in summer those times are an hour behind Toronto and are marked "local time". The desk can't know about cloud, trees or buildings here, so it says where the sun is and doesn't promise a photo.
+
 ### Keeping score
 
 Each morning the first run after 6 AM Ontario time copies every active line into the D1 table `odds_grades`. On the following mornings the first report after it is added. Unlike the 14-day line history, these rows are never pruned, so the odds can be graded against what happened. A missing report means nobody reported the animal there again, not that it had left. Raise `SCORING_VERSION` in `src/twitch_desk/config.py` whenever the scoring changes.
@@ -106,7 +112,7 @@ Each morning the first run after 6 AM Ontario time copies every active line into
 ### Prerequisites
 
 - Python 3.14 (`uv` recommended)
-- Node.js / `npx` (for Wrangler CLI)
+- Node.js 22.18 or later (for the Wrangler CLI and the page's JavaScript tests, which `pytest` runs)
 - An [eBird API 2.0 key](https://ebird.org/api/keygen) (free)
 
 ### Local Development

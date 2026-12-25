@@ -10,6 +10,7 @@ import {
   renderTierBreakdownCard,
   renderWeatherTelemetryViz,
 } from "/charts.js";
+import { compassName, describeWindow, goodLightLine, goodLightWindows } from "/light.js";
 import { HARD_TO_FIND_LABELS, sortHardToFind } from "/rarity.js";
 import { createOntarioMapController } from "/map.js";
 import { createDebouncedTracker, initAnalytics, trackEvent } from "/analytics.js";
@@ -122,6 +123,8 @@ const els = {
   briefingWaterfall: document.getElementById("briefing-waterfall"),
   briefingHeadline: document.getElementById("briefing-headline"),
   briefingRationale: document.getElementById("briefing-rationale"),
+  briefingLightList: document.getElementById("briefing-light-list"),
+  briefingLight: document.getElementById("briefing-light"),
   briefingWeatherViz: document.getElementById("briefing-weather-viz"),
   briefingWeatherSummary: document.getElementById("briefing-weather-summary"),
   briefingWeatherNotes: document.getElementById("briefing-weather-notes"),
@@ -370,6 +373,52 @@ function createHardToFindBadge(alert) {
   return badge;
 }
 
+/** One line with the sighting's next good light. `refreshGoodLight` keeps its text current. */
+function createLightLine(alert, className) {
+  const line = document.createElement("span");
+  line.className = `light-line tabular ${className}`;
+  line.dataset.lightFor = alert.alert_id;
+  line.textContent = goodLightLine(alert, Date.now());
+  line.hidden = line.textContent === "";
+  return line;
+}
+
+/** List the next four windows, with where to stand so the sun is behind the visitor. */
+function renderBriefingLight(alert) {
+  const nowMs = Date.now();
+  const windows = goodLightWindows(alert.lat, alert.lng, nowMs);
+  els.briefingLight.hidden = windows.length === 0;
+  els.briefingLightList.replaceChildren(
+    ...windows.map((light) => {
+      const { isNow, day, times } = describeWindow(light, alert.lng, nowMs);
+      const side = compassName(light.bearing);
+      const item = document.createElement("li");
+      const when = document.createElement("strong");
+      when.className = "light-window-when tabular";
+      when.textContent = `${isNow ? "Now" : day.charAt(0).toUpperCase() + day.slice(1)}, ${times}`;
+      const where = document.createElement("span");
+      where.className = "light-window-where";
+      where.textContent = `Sun in the ${side}. It's behind you if you stand ${side} of the animal.`;
+      item.append(when, where);
+      return item;
+    }),
+  );
+}
+
+/** Bring every light line up to date without redrawing the board. */
+function refreshGoodLight() {
+  if (!state.snapshot || document.visibilityState === "hidden") return;
+  const nowMs = Date.now();
+  const alerts = new Map((state.snapshot.alerts ?? []).map((alert) => [alert.alert_id, alert]));
+  for (const line of document.querySelectorAll("[data-light-for]")) {
+    const alert = alerts.get(line.dataset.lightFor);
+    const text = alert ? goodLightLine(alert, nowMs) : "";
+    if (text !== line.textContent) line.textContent = text;
+  }
+  if (els.dialog.open && lastOpenedAlert) renderBriefingLight(lastOpenedAlert);
+  mapController.setSelectedAlert(state.selectedAlertId);
+}
+
 /** Pin every hard-to-find sighting above the board. Only the taxon and region filters narrow it. */
 function renderHardToFindStrip() {
   if (!els.hardStrip || !els.hardList) return;
@@ -404,7 +453,13 @@ function renderHardToFindStrip() {
           : formatProbabilityPct(alert.refind_probability);
       odds.textContent = `${line} · Seen ${formatRelativeAge(alert.last_seen_at)}`;
 
-      btn.append(createHardToFindBadge(alert), name, place, odds);
+      btn.append(
+        createHardToFindBadge(alert),
+        name,
+        place,
+        odds,
+        createLightLine(alert, "hard-card-light"),
+      );
       btn.addEventListener("click", () =>
         selectAndOpenAlert(alert, { triggerSource: "hard_to_find_strip" }),
       );
@@ -610,7 +665,7 @@ function createAlertCard(alert, index = 0) {
     metaLine.appendChild(span);
   });
   metaLine.title = `${formatSourceLabel(alert)} · ${alert.hotspot_name} · ${alert.county_name ? `${alert.county_name} · ` : ""}${alert.ontario_region} · last seen ${formatTorontoTimestamp(alert.last_seen_at)}`;
-  speciesBlock.append(nameRow, metaLine);
+  speciesBlock.append(nameRow, metaLine, createLightLine(alert, "species-light"));
 
   const probPct = Math.round(alert.refind_probability * 100);
   const probCell = document.createElement("div");
@@ -806,6 +861,7 @@ function openBriefingDialog(alert) {
   renderBriefingHistoryChart(els.briefingHistoryChart, alert);
   renderProbabilityWaterfall(els.briefingWaterfall, alert);
   renderWeatherTelemetryViz(els.briefingWeatherViz, alert.weather ?? null);
+  renderBriefingLight(alert);
 }
 
 let supportsDisplayTransition;
@@ -1074,6 +1130,9 @@ if ("ResizeObserver" in window && els.analyticsBody) {
     analyticsResizeFrame = requestAnimationFrame(() => renderAnalyticsDeck(getFilteredAlerts()));
   }).observe(els.analyticsBody);
 }
+
+setInterval(refreshGoodLight, 60_000);
+document.addEventListener("visibilitychange", refreshGoodLight);
 
 initAnalytics();
 installDialogHandlers();

@@ -574,6 +574,16 @@
     color: var(--text-muted);
   }
 
+  .light-line {
+    font-size: var(--text-sm);
+    color: var(--accent-gold-bright);
+    text-wrap: balance;
+  }
+
+  .light-line[hidden] {
+    display: none;
+  }
+
   .hard-badge {
     padding: 0.05rem 0.45rem;
     border-radius: 999px;
@@ -1317,7 +1327,7 @@
   /* Defer rendering strictly for off-screen rows below the initial fold */
   .odds-list > li:nth-child(n + 7) {
     content-visibility: auto;
-    contain-intrinsic-size: auto none auto 72px;
+    contain-intrinsic-size: auto none auto 86px;
   }
 
   .odds-card {
@@ -1420,6 +1430,10 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .species-light {
+    display: block;
   }
 
   .meta-sep {
@@ -1726,6 +1740,13 @@
     border: 2px solid var(--accent-gold-bright);
   }
 
+  .legend-sun {
+    inline-size: 0.65rem;
+    block-size: 0.65rem;
+    border-radius: 50%;
+    background: #ffd57a;
+  }
+
   .legend-cluster {
     background: var(--brand-royal);
     border: 1px solid var(--accent-gold);
@@ -1972,6 +1993,33 @@
 
   .briefing-lead {
     font-weight: 600;
+  }
+
+  .light-list {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .light-list > li {
+    display: grid;
+    gap: 0.1rem;
+  }
+
+  .light-window-where {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+
+  .briefing-block .light-note {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+
+  .briefing-block[hidden] {
+    display: none;
   }
 
   .weather-strip {
