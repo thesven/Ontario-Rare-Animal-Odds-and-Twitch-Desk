@@ -1,3 +1,5 @@
+import { goodLightLine, nextGoodLight } from "/light.js";
+
 export const ONTARIO_BOUNDS = [41.67, -95.16, 56.86, -74.32];
 
 export const REGION_BOUNDS = {
@@ -29,6 +31,8 @@ const FALLBACK_DARK_STYLE = {
 const SOURCE_ID = "ontario-alerts";
 // Hard-to-find sightings live in a source of their own, so they never disappear into a cluster.
 const HARD_SOURCE_ID = "ontario-hard-to-find";
+const SUN_SOURCE_ID = "ontario-sun-direction";
+const SUN_ARROW_IMAGE = "sun-arrow";
 
 const POINT_COLOR = [
   "match",
@@ -111,6 +115,53 @@ function alertsToFeatureCollection(alerts) {
   };
 }
 
+/** One point at the selected sighting, turned toward the sun of its next good light. */
+function sunDirectionFeatures(alert) {
+  const light = alert ? nextGoodLight(alert, Date.now()) : null;
+  if (!light) return { type: "FeatureCollection", features: [] };
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [alert.lng, alert.lat] },
+        properties: { bearing: light.bearing },
+      },
+    ],
+  };
+}
+
+/** Draw an arrow that points up at a small sun, at twice its shown size. */
+function drawSunArrow() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 48;
+  canvas.height = 112;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  // A dark outline under the gold keeps the arrow readable over roads and labels.
+  for (const [color, extra] of [
+    ["#0d0c11", 6],
+    ["#ffd57a", 0],
+  ]) {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 5 + extra;
+    ctx.beginPath();
+    ctx.moveTo(24, 104);
+    ctx.lineTo(24, 54);
+    ctx.moveTo(12, 66);
+    ctx.lineTo(24, 54);
+    ctx.lineTo(36, 66);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(24, 24, 12 + extra / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
 function buildPopupContent(alert, onSelectAlert) {
   const root = document.createElement("div");
   root.className = "map-popup-card";
@@ -137,6 +188,14 @@ function buildPopupContent(alert, onSelectAlert) {
   meta.textContent = `${Math.round(alert.refind_probability * 100)}% (${alert.implied_odds}) · ${alert.hotspot_name}`;
 
   root.append(title, tier, meta);
+
+  const lightText = goodLightLine(alert, Date.now());
+  if (lightText) {
+    const light = document.createElement("div");
+    light.className = "map-popup-meta light-line tabular";
+    light.textContent = lightText;
+    root.appendChild(light);
+  }
 
   if (alert.weather?.summary) {
     const wx = document.createElement("div");
@@ -184,6 +243,8 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
   const otherAlerts = () => latestAlerts.filter((alert) => !alert.hard_to_find);
   const hardToFindAlerts = () => latestAlerts.filter((alert) => alert.hard_to_find);
 
+  const selectedAlert = () => latestAlerts.find((alert) => alert.alert_id === selectedAlertId);
+
   const syncData = () => {
     if (!map || !isReady) return;
     map.getSource(SOURCE_ID)?.setData(alertsToFeatureCollection(otherAlerts()));
@@ -196,6 +257,7 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       if (!map.getLayer(layer)) continue;
       map.setFilter(layer, ["==", ["get", "alert_id"], selectedAlertId || ""]);
     }
+    map.getSource(SUN_SOURCE_ID)?.setData(sunDirectionFeatures(selectedAlert()));
   };
 
   const installAlertLayers = () => {
@@ -304,6 +366,27 @@ export function createOntarioMapController({ container, statusEl, onSelectAlert 
       paint: {
         "circle-color": POINT_COLOR,
         "circle-radius": POINT_RADIUS,
+      },
+    });
+
+    const arrow = map.hasImage(SUN_ARROW_IMAGE) ? null : drawSunArrow();
+    if (arrow) map.addImage(SUN_ARROW_IMAGE, arrow, { pixelRatio: 2 });
+    map.addSource(SUN_SOURCE_ID, {
+      type: "geojson",
+      data: sunDirectionFeatures(selectedAlert()),
+    });
+    map.addLayer({
+      id: "sun-direction",
+      type: "symbol",
+      source: SUN_SOURCE_ID,
+      layout: {
+        "icon-image": SUN_ARROW_IMAGE,
+        "icon-anchor": "bottom",
+        "icon-offset": [0, -16],
+        "icon-rotate": ["get", "bearing"],
+        "icon-rotation-alignment": "map",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
       },
     });
   };
